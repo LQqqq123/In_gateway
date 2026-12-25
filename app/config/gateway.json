@@ -1,0 +1,27 @@
+{
+  "gateway": { "id": "gw-imx6ull-01", "location": "line-A" },
+  "camera": {
+    "device": "/dev/video1",
+    "width": 1280,
+    "height": 720,
+    "fps": 15,
+    "ring": { "slots": 8, "slotSizeBytes": 131072 },
+    "preview": false,
+    "exposure": { "auto": true, "value": 300, "gain": 0 }
+  },
+  "http": { "enabled": true, "port": 8080, "bindAddress": "0.0.0.0" },
+  "logging": {
+    "level": "info",
+    "file": "/var/log/smartcam.log",
+    "maxBytes": 5242880,
+    "rotateCount": 3
+  },
+  "storage": {
+    "root": "/var/lib/smartcam",
+    "retentionDays": 7,
+    "maxSpoolBytes": 367001600,
+    "fsyncEvents": true
+  },
+  "watchdog": { "enabled": true, "device": "/dev/watchdog", "timeoutSec": 30 },
+  "recording": { "fps": 15, "maxDurationSec": 60, "triggerRecordSec": 5 }
+}

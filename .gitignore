@@ -1,0 +1,39 @@
+# 编译产物
+build/
+build-*/
+bin/
+lib/
+*.o
+*.obj
+*.a
+*.so
+*.so.*
+*.dll
+*.exe
+*.app
+
+# Qt
+moc_*.cpp
+moc_*.h
+qrc_*.cpp
+ui_*.h
+*.user
+*.user.*
+Makefile
+Makefile.Debug
+Makefile.Release
+
+# VSCode
+.vscode/
+.idea/
+.clangd
+
+# 日志、临时文件
+*.log
+*.tmp
+*.bak
+*~
+
+# 配置中的敏感信息
+config/gateway.local.json
+*.local.json
