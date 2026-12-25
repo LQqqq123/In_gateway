@@ -171,3 +171,17 @@ echo 32 > /sys/class/gpio/unexport
 | 串口 / 看门狗设备 | ✅ 完成（`/dev/ttymxc2`、`/dev/watchdog`；看门狗无 sysfs，走 ioctl） |
 | 存储余量 | ✅ 完成（rootfs 剩 341MB → maxSpoolBytes 已降为 128MB） |
 | 时间/NTP | ⏳ 有 `ntpd`/`ntpdate`/`S49ntp` 但没生效，待排查 |
+
+## 9. 板端部署环境（12-25 实测，adb）
+
+| 项 | 实测 | 备注 |
+|---|---|---|
+| 连接方式 | `adb`（`adb devices` 显示的 `product:occam/model:Nexus_4` 是板端 adbd 描述符写错；`adb shell uname -a` = `Linux 100ask ... armv7l` 就是目标板） | 部署/验证脚本走 adb |
+| 板上原有配置 | **没有** `gateway.json`（一直用内置默认） | 部署时推仓库示例配置到 `/root/config/gateway.json`；程序启动按 `<exe目录>/config/gateway.json` 查找 |
+| `/var/log` | 符号链接 → `../tmp`（tmpfs） | 日志落 `/tmp`，**重启即丢**；长期运行要改到持久分区 |
+| 1883 | `0.0.0.0:1883` 已有 MQTT broker 在监听 | Phase 4 可复用（发布前确认 broker 类型与权限） |
+| 常用工具 | 有 `curl`、`wget`、`ffmpeg`、`pidof`、`netstat`、`strace`、`setsid`、`start-stop-daemon` | **没有 `pkill`** → 停进程用 `kill $(pidof smartcam)` |
+| rootfs 余量 | `/` 剩 341MB（同第 5 节） | 与 `storage.maxSpoolBytes = 128MB` 配套 |
+| 系统时间 | 仍为 1970（同第 6 节） | 日志行首带 `[TIME?] ` 属设计预期 |
+| 板上旧二进制 | `/root/smartcam` = 77600 字节（初始提交 `2f0dda3`，还在用 `qDebug`） | 已备份 `/root/smartcam.2f0dda3.bak`，现 `/root/smartcam` 为新版 127292 字节（另放 `/root/smartcam-headless` 102564 字节） |
+| 台架注意事项 | `adb shell` 里 `&` 起的后台进程随会话结束被回收（再 curl 会连接失败） | 验证脚本要把启动 + curl + kill 放同一会话；且先杀旧进程，否则 8080 被占 `listen failed` |
