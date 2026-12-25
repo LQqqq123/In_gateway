@@ -46,7 +46,9 @@ struct GatewayConfig
     struct Storage {
         QString root = "/var/lib/smartcam";
         int retentionDays = 7;
-        qint64 maxSpoolBytes = 350LL * 1024 * 1024; // 贴合 eMMC p3 500MB
+        // 128MB：板端实测 /dev/root(1.5G) 只剩 341MB 可用，/var/lib 就在这个分区上，
+        // 配额必须留出系统余量，不能把 rootfs 写满（现场建议把 storage.root 挂到 SD/U 盘）
+        qint64 maxSpoolBytes = 128LL * 1024 * 1024;
         bool fsyncEvents = true;
     } storage;
 

@@ -19,7 +19,7 @@
   "storage": {
     "root": "/var/lib/smartcam",
     "retentionDays": 7,
-    "maxSpoolBytes": 367001600,
+    "maxSpoolBytes": 134217728,
     "fsyncEvents": true
   },
   "watchdog": { "enabled": true, "device": "/dev/watchdog", "timeoutSec": 30 },
