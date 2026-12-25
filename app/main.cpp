@@ -1,5 +1,9 @@
+#include <QCoreApplication>
+#include <QScopedPointer>
+#ifndef SMARTCAM_HEADLESS
 #include <QApplication>
 #include "mainwindow.h"
+#endif
 #include "v4l2framesource.h"
 #include "mjpegserver.h"
 #include "logger.h"
@@ -11,13 +15,14 @@
 #include <QHostAddress>
 
 #include <cstdio>
+#include <unistd.h>
 
 namespace {
 
 void printUsage()
 {
     std::fputs(
-        "用法: smartcam [设备节点] [--config 配置文件]\n"
+        "用法: smartcam [设备节点] [--config 配置文件] [--headless]\n"
         "  设备节点         当配置里的 camera.device 用，缺省取配置值\n"
         "  --config <path>  指定 JSON 配置；不指定时按下面顺序找第一个存在的：\n"
         "                     <exe目录>/config/gateway.json\n"
@@ -25,8 +30,22 @@ void printUsage()
         "                     <exe目录>/../config/gateway.json\n"
         "                     <exe目录>/../gateway.json\n"
         "                   都没有就用内置默认值\n"
+        "  --headless       不建 GUI（只用 QCoreApplication），即使配置里 camera.preview=true。\n"
+        "                   开机自启/无 DISPLAY 的现场用它；也是 --headless 方式跑服务的默认模式\n"
         "  -h, --help       显示本帮助\n",
         stdout);
+}
+
+// 不依赖 QCoreApplication：要先读完配置才知道该建 QCoreApplication 还是 QApplication。
+// 用 /proc/self/exe 取可执行文件目录（Linux 下稳定，不需要 Qt 应用对象）。
+QString exeDirPath()
+{
+    char buf[4096];
+    const ssize_t n = ::readlink("/proc/self/exe", buf, sizeof(buf) - 1);
+    if (n <= 0)
+        return QString();
+    buf[n] = '\0';
+    return QFileInfo(QString::fromLocal8Bit(buf)).absolutePath();
 }
 
 // 不传 --config 时的默认配置文件查找：
@@ -34,7 +53,7 @@ void printUsage()
 // <exe>/../config/gateway.json 正好命中 app/config/gateway.json。
 QString findDefaultConfig()
 {
-    const QString exeDir = QCoreApplication::applicationDirPath();
+    const QString exeDir = exeDirPath();
     const QString candidates[] = {
         exeDir + QLatin1String("/config/gateway.json"),
         exeDir + QLatin1String("/gateway.json"),
@@ -81,11 +100,16 @@ int main(int argc, char *argv[])
         }
     }
 
-    QApplication app(argc, argv);
+    // 注意：这里还没有 QCoreApplication/QApplication。先读参数和配置，
+    // 才知道该建 QCoreApplication（headless，不需要 DISPLAY/字体）还是 QApplication（预览窗口）。
+    QStringList args;
+    args.reserve(argc);
+    for (int i = 0; i < argc; ++i)
+        args << QString::fromLocal8Bit(argv[i]);
 
     QString dev;
     QString configPath;
-    const QStringList args = QCoreApplication::arguments();
+    bool forceHeadless = false;
     for (int i = 1; i < args.size(); ++i) {
         const QString a = args.at(i);
         if (a == QLatin1String("--config")) {
@@ -95,6 +119,8 @@ int main(int argc, char *argv[])
                 return 2;
             }
             configPath = args.at(++i);
+        } else if (a == QLatin1String("--headless")) {
+            forceHeadless = true;
         } else if (a.startsWith(QLatin1Char('-'))) {
             // 以前这里把不认识的选项直接当空气，参数打错了也照跑，看不出原因
             LOGW("main", QString("未知选项: %1（--help 查看用法）").arg(a));
@@ -135,17 +161,59 @@ int main(int argc, char *argv[])
                      .arg(configPath.isEmpty() ? QStringLiteral("<default>") : configPath)
                      .arg(summarizeConfig(config)));
 
-    MainWindow win;
+    // ---- GUI 可选：只有"配置开了预览"且"命令行没强制 --headless"才建窗口 ----
+#ifdef SMARTCAM_HEADLESS
+    // headless 构建（qmake CONFIG+=headless）：没链接 QtWidgets，只能无窗口跑
+    Q_UNUSED(forceHeadless);
+    if (config.camera.preview)
+        LOGW("main", "headless 构建（未链接 QtWidgets）忽略 camera.preview=true");
+    const bool wantPreview = false;
+    QScopedPointer<QCoreApplication> app(new QCoreApplication(argc, argv));
+#else
+    const bool wantPreview = config.camera.preview && !forceHeadless;
+    if (config.camera.preview && forceHeadless)
+        LOGW("main", "命令行 --headless 覆盖了配置里的 camera.preview=true");
+
+    // 运行期 headless 只建 QCoreApplication：不初始化 QtWidgets，不需要 DISPLAY/字体/输入设备
+    QScopedPointer<QCoreApplication> app;
+    if (wantPreview)
+        app.reset(new QApplication(argc, argv));
+    else
+        app.reset(new QCoreApplication(argc, argv));
+
+    QScopedPointer<MainWindow> win;
+    if (wantPreview)
+        win.reset(new MainWindow);
+#endif
+
+    LOGI("main", QString("mode: %1").arg(wantPreview ? "gui (全屏预览)" : "headless"));
+
     V4l2FrameSource source(config.camera.device, config.camera.width, config.camera.height);
     MjpegServer server;
 
-    QObject::connect(&source, &FrameSource::frameReady,
-                     &win, &MainWindow::onFrameReady);
+    // headless 下没有状态栏，状态串改由日志兜底（以前只进预览窗口的 QLabel，现场等于静默）
+    auto reportStatus = [&](const QString &msg) {
+#ifdef SMARTCAM_HEADLESS
+        LOGI("main", msg);
+#else
+        if (win)
+            win->onStatus(msg);
+        else
+            LOGI("main", msg);
+#endif
+    };
+
     QObject::connect(&source, &FrameSource::frameReady,
                      &server, &MjpegServer::broadcastFrame);
-    QObject::connect(&source, &FrameSource::status,
-                     &win, &MainWindow::onStatus);
     QObject::connect(&source, &FrameSource::status, &logCameraStatus);
+#ifndef SMARTCAM_HEADLESS
+    if (win) {
+        QObject::connect(&source, &FrameSource::frameReady,
+                         win.data(), &MainWindow::onFrameReady);
+        QObject::connect(&source, &FrameSource::status,
+                         win.data(), &MainWindow::onStatus);
+    }
+#endif
 
     const QString status = QString("video=%1 %2x%3 http=%4%5")
                                .arg(config.camera.device)
@@ -158,7 +226,7 @@ int main(int argc, char *argv[])
                                         : QString(" cfg-error=%1").arg(configError));
 
     if (!config.http.enabled) {
-        win.onStatus(status);
+        reportStatus(status);
     } else {
         // bindAddress 解析不出来时退回 0.0.0.0，不让一个写错的地址把服务拉不起来；
         // 但必须把“回退了”这件事说出来，否则现场以为绑的就是配置里那个地址
@@ -170,21 +238,24 @@ int main(int argc, char *argv[])
         }
 
         if (server.listen(bindAddress, config.http.port))
-            win.onStatus(status);
-        else
-            win.onStatus(QString("http listen %1:%2 failed")
-                             .arg(bindAddress.toString()).arg(config.http.port));
+            reportStatus(status);
+#ifndef SMARTCAM_HEADLESS
+        else if (win)
+            win->onStatus(QString("http listen %1:%2 failed")
+                              .arg(bindAddress.toString()).arg(config.http.port));
+#endif
+        // headless 下监听失败已经由 MjpegServer::listen() 打了 error 日志，不用重复
     }
 
     // camera.preview 打开时才在本地全屏显示预览窗口，否则只走 HTTP 输出
-    if (config.camera.preview)
-        win.showFullScreen();
-    else
-        win.hide();
+#ifndef SMARTCAM_HEADLESS
+    if (win)
+        win->showFullScreen();
+#endif
 
     source.start();
 
-    return app.exec();
+    return app->exec();
 }
 
 
