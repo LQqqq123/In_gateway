@@ -13,7 +13,7 @@
 | 分辨率 | 列表覆盖 320x240、640x480、800x600、1280x720 等多档（1280x720 在 YUYV 与 MJPG 两段都出现） | `1280x720` 可用 |
 | 帧率档位 | `30 / 25 / 24 / 15 / 10 / 7.5 / 5` fps | `camera.fps = 15` 可用；30fps 档存在但单核 A7 建议 15 |
 | 曝光/增益控制项 | 见 1.1：共 11 个控件；**没有 `Exposure, Auto Priority`** | Phase 5 `CameraControl` 必须"控件缺失就跳过"，不能硬设 |
-| 节点号是否漂移 | **待验证**：12-25 这次拔插测试被粘贴的中文注释打断没跑出来（见第 7 节） | 决定重连时是死认 `/dev/video1` 还是要按能力扫描 |
+| 节点号是否漂移 | 实测**不漂**：拔掉只剩 `video0`，插回仍是 `video0` + `video1`（见 1.2） | 重连仍按能力扫描，不写死 `/dev/video1` |
 
 ### 1.1 `v4l2-ctl -d /dev/video1 --list-ctrls` 实测（12-25）
 
@@ -42,6 +42,36 @@
 `exposure_auto`(1=manual) → `exposure_absolute` → `gain` → `power_line_frequency`(1=50Hz) →
 `white_balance_temperature_auto` / `white_balance_temperature` → `brightness`；
 全部按"存在才设、失败不致命"处理。
+
+### 1.2 拔插测试：节点号是否漂移（12-25 实测）
+
+```
+[root@100ask:~]# ls /dev/video*
+/dev/video0  /dev/video1
+[root@100ask:~]# [ 2264.516242] usb 1-1.4: USB disconnect, device number 4
+[root@100ask:~]# ls /dev/video*
+/dev/video0
+[root@100ask:~]# [ 2288.364186] usb 1-1.4: new high-speed USB device number 5 using ci_hdrc
+[ 2288.747638] uvcvideo: Found UVC 1.00 device C270 HD WEBCAM (046d:0825)
+[ 2288.950383] input: C270 HD WEBCAM as /devices/soc0/soc/2100000.aips-bus/2184200.usb/ci_hdrc.1/usb1/1-1/1-1.4/1-1.4:1.0/input/input4
+[ 2289.020737] usb 1-1.4: set resolution quirk: cval->res = 384
+[root@100ask:~]# sleep 5
+[root@100ask:~]# ls /dev/video*
+/dev/video0  /dev/video1
+```
+
+- 相机型号确认：**Logitech C270 HD WEBCAM，VID:PID = 046d:0825，UVC 1.00**，挂在 `usb1/1-1.4`（`ci_hdrc.1`）；
+  `set resolution quirk: cval->res = 384` 是内核针对 C270 的带宽/分辨率 quirk，无害。
+- **拔掉后只剩 `/dev/video0`，插回后又是 `/dev/video0` + `/dev/video1`** → 采集节点仍是 `video1`，**重插没有漂**。
+- 但**不能因此写死节点号**：
+  1. 拔掉瞬间 `video0` 还在，是 uvcvideo 注销两个节点与 `ls` 的竞态（这两个节点属于同一台相机，最终都会消失）；
+  2. 节点号取决于枚举顺序，接第二台 UVC 相机、换 USB 口都可能变。
+- **重连策略（写进 Phase 2.4 的相机重连）**：
+  1. 默认先开 `camera.device`（`/dev/video1`）；
+  2. 打开后 `VIDIOC_QUERYCAP` 必须带 `V4L2_CAP_VIDEO_CAPTURE | V4L2_CAP_STREAMING`（metadata 节点过不了），再 `S_FMT` 试 MJPG；
+  3. 失败就按 `/dev/video0` ~ `/dev/video9` 扫一遍，挑第一个"能采集且能设成 MJPG"的节点；
+  4. 重试退避 1s → 2s → 5s（上限 30s），重连成功/失败都写 `camera` 日志。
+- 顺带看到板子还有 **`wlan0`**（`IPv6: ADDRCONF(NETDEV_UP): wlan0: link is not ready`），排查 S49ntp 没对时时要连 `wlan0` 一起看。
 
 ## 2. GPIO
 
@@ -119,16 +149,13 @@ Thu Jan  1 00:01:24 1970  0.000000 seconds
   - `eventId` 用 `bootId 前 6 位 + 单调序号`，时间只作为附加字段，没对时也不会重号。
 - 已经可以用的：`cat /proc/sys/kernel/random/boot_id` → `30bc9264-30c3-4198-b057-8cb70167219c`。
 
-## 7. 还缺的输出（下次补，共 3 条）
+## 7. 还缺的输出（下次补，共 2 条）
 
 ```bash
-# 1) 拔插测试：单独一行跑，别带中文注释（12-25 那次就是注释被 shell 当成命令了）
-ls /dev/video*; # 然后拔掉摄像头 → ls /dev/video* → 插回 → sleep 5 → ls /dev/video*
-
-# 2) S49ntp 为什么没对时 / 网络通不通
+# 1) S49ntp 为什么没对时 / 网络通不通（顺带看 wlan0）
 cat /etc/ntp.conf; ps w | grep -c [n]tpd; ip a; ping -c1 223.5.5.5; ntpdate -u 223.5.5.5
 
-# 3) GPIO chip1 能不能导出（chip1 空着，预期可以）
+# 2) GPIO chip1 能不能导出（chip1 空着，预期可以）
 echo 32 > /sys/class/gpio/export; ls /sys/class/gpio/gpio32; cat /sys/class/gpio/gpio32/direction
 echo 32 > /sys/class/gpio/unexport
 ```
@@ -139,7 +166,7 @@ echo 32 > /sys/class/gpio/unexport
 |---|---|
 | 摄像头格式/分辨率/帧率 | ✅ 完成（1280x720 MJPG，15fps 可用） |
 | 摄像头控制项（曝光/增益/防闪烁） | ✅ 完成（11 个控件，无 Exposure Auto Priority） |
-| 摄像头节点号是否漂移 | ⏳ 缺一次拔插对比 |
+| 摄像头节点号是否漂移 | ✅ 完成（C270 046d:0825，重插后仍是 `/dev/video1`，不漂；重连仍按能力扫描） |
 | GPIO 可用性与编号规则 | ✅ 完成（sysfs 可用；chip1 空闲，待试导出） |
 | 串口 / 看门狗设备 | ✅ 完成（`/dev/ttymxc2`、`/dev/watchdog`；看门狗无 sysfs，走 ioctl） |
 | 存储余量 | ✅ 完成（rootfs 剩 341MB → maxSpoolBytes 已降为 128MB） |
