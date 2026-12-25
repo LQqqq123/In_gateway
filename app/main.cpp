@@ -2,9 +2,10 @@
 #include "mainwindow.h"
 #include "v4l2framesource.h"
 #include "mjpegserver.h"
+#include "logger.h"
 #include "app/gatewayconfig.h"
 
-#include <QDebug>
+#include <QDateTime>
 #include <QDir>
 #include <QFileInfo>
 #include <QHostAddress>
@@ -47,6 +48,26 @@ QString findDefaultConfig()
     return QString();
 }
 
+// 相机状态串（"video /dev/video1 1280x720 MJPG"、"open ... failed" ...）同时写日志：
+// headless 现场没有预览窗口，摄像头打不开/掉线全靠日志排查。带错误字样的记 warn。
+void logCameraStatus(const QString &msg)
+{
+    static const char *const kErrWords[] = {
+        "failed", "error", "hangup", "timeout", "not a", "insufficient"
+    };
+    bool isError = false;
+    for (const char *w : kErrWords) {
+        if (msg.contains(QLatin1String(w))) {
+            isError = true;
+            break;
+        }
+    }
+    if (isError)
+        LOGW("camera", msg);
+    else
+        LOGI("camera", msg);
+}
+
 } // namespace
 
 int main(int argc, char *argv[])
@@ -69,14 +90,14 @@ int main(int argc, char *argv[])
         const QString a = args.at(i);
         if (a == QLatin1String("--config")) {
             if (i + 1 >= args.size()) {
-                qWarning().noquote() << "--config 后面缺少配置文件路径";
+                LOGW("main", "--config 后面缺少配置文件路径");
                 printUsage();
                 return 2;
             }
             configPath = args.at(++i);
         } else if (a.startsWith(QLatin1Char('-'))) {
             // 以前这里把不认识的选项直接当空气，参数打错了也照跑，看不出原因
-            qWarning().noquote() << QString("未知选项: %1（--help 查看用法）").arg(a);
+            LOGW("main", QString("未知选项: %1（--help 查看用法）").arg(a));
             return 2;
         } else {
             dev = a;
@@ -100,10 +121,19 @@ int main(int argc, char *argv[])
     if (!dev.isEmpty())
         config.camera.device = dev;
 
+    // 日志先按配置生效，后面所有输出都走 Logger（等级过滤 / 文件轮转）
+    Logger::instance().configure(config);
+    if (!Logger::systemTimeValid()) {
+        LOGW("main", QString("系统时间无效（UTC %1）：日志时间戳会带 [TIME?] 标记，请检查 NTP 对时")
+                         .arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));
+    }
+    if (!configError.isEmpty())
+        LOGW("main", QString("配置加载失败，已退回默认值继续运行: %1").arg(configError));
+
     // 把生效配置打成多行摘要，方便现场确认到底用了哪份配置
-    qInfo().noquote() << QString("config (%1):\n%2")
-                         .arg(configPath.isEmpty() ? QStringLiteral("<default>") : configPath)
-                         .arg(summarizeConfig(config));
+    LOGI("main", QString("config (%1):\n%2")
+                     .arg(configPath.isEmpty() ? QStringLiteral("<default>") : configPath)
+                     .arg(summarizeConfig(config)));
 
     MainWindow win;
     V4l2FrameSource source(config.camera.device, config.camera.width, config.camera.height);
@@ -115,6 +145,7 @@ int main(int argc, char *argv[])
                      &server, &MjpegServer::broadcastFrame);
     QObject::connect(&source, &FrameSource::status,
                      &win, &MainWindow::onStatus);
+    QObject::connect(&source, &FrameSource::status, &logCameraStatus);
 
     const QString status = QString("video=%1 %2x%3 http=%4%5")
                                .arg(config.camera.device)
@@ -133,8 +164,8 @@ int main(int argc, char *argv[])
         // 但必须把“回退了”这件事说出来，否则现场以为绑的就是配置里那个地址
         QHostAddress bindAddress(config.http.bindAddress);
         if (bindAddress.isNull()) {
-            qWarning().noquote() << QString("http.bindAddress 无效: \"%1\"，回退 0.0.0.0")
-                                        .arg(config.http.bindAddress);
+            LOGW("http", QString("http.bindAddress 无效: \"%1\"，回退 0.0.0.0")
+                             .arg(config.http.bindAddress));
             bindAddress = QHostAddress(QHostAddress::Any);
         }
 

@@ -1,0 +1,200 @@
+#include "logger.h"
+#include "app/gatewayconfig.h"
+
+#include <QByteArray>
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+#include <QList>
+#include <QMutexLocker>
+#include <QStringList>
+
+#include <cstdio>
+
+Logger &Logger::instance()
+{
+    static Logger inst;
+    return inst;
+}
+
+Logger::Logger()
+{
+}
+
+Logger::~Logger()
+{
+    close();
+}
+
+Logger::Level Logger::parseLevel(const QString &name)
+{
+    const QString n = name.trimmed().toLower();
+    if (n == QLatin1String("debug"))
+        return Debug;
+    if (n == QLatin1String("info"))
+        return Info;
+    if (n == QLatin1String("warn") || n == QLatin1String("warning"))
+        return Warn;
+    if (n == QLatin1String("error"))
+        return Error;
+    if (n == QLatin1String("off"))
+        return Off;
+    return Info;
+}
+
+const char *Logger::levelName(Level l)
+{
+    switch (l) {
+    case Debug: return "DEBUG";
+    case Info:  return "INFO ";
+    case Warn:  return "WARN ";
+    case Error: return "ERROR";
+    case Off:   return "OFF  ";
+    }
+    return "?????";
+}
+
+void Logger::configure(const GatewayConfig &cfg)
+{
+    configure(parseLevel(cfg.logging.level), cfg.logging.file,
+              cfg.logging.maxBytes, cfg.logging.rotateCount);
+}
+
+void Logger::configure(Level level, const QString &file, qint64 maxBytes, int rotateCount)
+{
+    QMutexLocker lock(&m_mutex);
+    m_out.close();
+    m_size = 0;
+    m_level = level;
+    m_file = file;
+    m_maxBytes = (maxBytes > 0) ? maxBytes : (5 * 1024 * 1024);
+    m_rotateCount = (rotateCount < 0) ? 0 : rotateCount;
+    if (!m_file.isEmpty())
+        openLocked();
+}
+
+void Logger::openLocked()
+{
+    const QFileInfo fi(m_file);
+    if (!QDir().mkpath(fi.absolutePath())) {
+        std::fprintf(stderr, "logger: 无法创建日志目录 %s，改为只输出到控制台\n",
+                     qPrintable(fi.absolutePath()));
+        m_file.clear();
+        return;
+    }
+
+    m_out.setFileName(m_file);
+    if (!m_out.open(QIODevice::WriteOnly | QIODevice::Append)) {
+        std::fprintf(stderr, "logger: 无法打开日志文件 %s: %s，改为只输出到控制台\n",
+                     qPrintable(m_file), qPrintable(m_out.errorString()));
+        m_file.clear();
+        return;
+    }
+    m_size = m_out.size();
+}
+
+// 调用前必须已持有 m_mutex
+void Logger::rotateLocked()
+{
+    // 必须先关掉旧句柄：不关的话 rename 之后写操作还会落到改名后的旧 inode 上，
+    // 而且下面 openLocked() 里的 setFileName() 会报 "File is already opened"
+    m_out.close();
+
+    if (m_rotateCount <= 0) {
+        // rotateCount = 0：不留历史，清空重写
+        QFile::remove(m_file);
+    } else {
+        QFile::remove(m_file + QLatin1Char('.') + QString::number(m_rotateCount));
+        for (int i = m_rotateCount - 1; i >= 1; --i) {
+            const QString from = m_file + QLatin1Char('.') + QString::number(i);
+            const QString to   = m_file + QLatin1Char('.') + QString::number(i + 1);
+            if (QFile::exists(from))
+                QFile::rename(from, to);
+        }
+        if (QFile::exists(m_file))
+            QFile::rename(m_file, m_file + QLatin1String(".1"));
+    }
+    m_size = 0;
+    openLocked();
+}
+
+void Logger::write(Level l, const char *module, const QString &msg)
+{
+    const QDateTime now = QDateTime::currentDateTimeUtc();
+    const bool timeOk = now.date().year() >= 2020;
+    const QString stamp = now.toString(QLatin1String("yyyy-MM-dd'T'HH:mm:ss.zzz'Z'"));
+
+    // 多行消息（如启动时的配置摘要）每一行都带完整前缀，方便 grep / 现场看
+    QString text = msg;
+    while (text.endsWith(QLatin1Char('\n')))
+        text.chop(1);
+    const QStringList lines = text.split(QLatin1Char('\n'));
+
+    const QByteArray mod(module ? module : "app");
+    QByteArray block;
+    block.reserve(128 + text.toUtf8().size() * 2);
+    for (const QString &line : lines) {
+        if (!timeOk)
+            block += "[TIME?] ";
+        block += stamp.toLatin1();
+        block += " [";
+        block += levelName(l);
+        block += "] [";
+        block += mod;
+        block += "] ";
+        block += line.toUtf8();
+        block += '\n';
+    }
+
+    QMutexLocker lock(&m_mutex);
+
+    std::fwrite(block.constData(), 1, static_cast<size_t>(block.size()), stderr);
+    std::fflush(stderr);
+
+    if (m_file.isEmpty() || !m_out.isOpen())
+        return;
+
+    // 写之前先看放不放得下：放不下就轮转。这样当前文件永远含最新日志、且不超过 maxBytes。
+    // m_size > 0 的判断是为了防止单条日志本身就大于 maxBytes 时每行都轮转。
+    if (m_size > 0 && m_size + block.size() > m_maxBytes)
+        rotateLocked();
+    if (!m_out.isOpen())
+        return;
+
+    const qint64 n = m_out.write(block);
+    if (n > 0)
+        m_size += n;
+}
+
+QString Logger::filePath() const
+{
+    QMutexLocker lock(&m_mutex);
+    return m_file;
+}
+
+qint64 Logger::fileSize() const
+{
+    QMutexLocker lock(&m_mutex);
+    return m_size;
+}
+
+bool Logger::systemTimeValid()
+{
+    return QDateTime::currentDateTimeUtc().date().year() >= 2020;
+}
+
+void Logger::flush()
+{
+    QMutexLocker lock(&m_mutex);
+    std::fflush(stderr);
+    if (m_out.isOpen())
+        m_out.flush();
+}
+
+void Logger::close()
+{
+    QMutexLocker lock(&m_mutex);
+    if (m_out.isOpen())
+        m_out.close();
+    m_size = 0;
+}

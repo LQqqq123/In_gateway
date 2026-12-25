@@ -1,5 +1,5 @@
 #!/bin/sh
-# 宿主（x86-64）单测：配置加载/校验。不交叉编译，直接用宿主 g++ + 宿主 QtCore。
+# 宿主（x86-64）单测：配置加载/校验 + Logger。不交叉编译，直接用宿主 g++ + 宿主 QtCore。
 # 用法：./tests/run.sh      （可覆盖：CXX=g++ QT_INC=... QT_LIB=... ./tests/run.sh）
 set -e
 cd "$(dirname "$0")"
@@ -9,10 +9,17 @@ QT_INC=${QT_INC:-/home/book/imx6ull-sysroot/usr/include/qt5}
 QT_LIB=${QT_LIB:-/usr/lib/x86_64-linux-gnu/libQt5Core.so.5}
 PROJ=$(cd .. && pwd)
 
-"$CXX" -std=c++11 -fPIC -Wall -Wextra -DQT_CORE_LIB \
-    -I"$PROJ/app/app" -isystem "$QT_INC" -isystem "$QT_INC/QtCore" \
-    -DSMARTCAM_EXAMPLE_CONFIG="\"$PROJ/app/config/gateway.json\"" \
-    config_test.cpp "$PROJ/app/app/gatewayconfig.cpp" "$QT_LIB" -lpthread -ldl \
-    -o config_test
+CXXFLAGS="-std=c++11 -fPIC -Wall -Wextra -DQT_CORE_LIB -I$PROJ/app/app -I$PROJ/app \
+-isystem $QT_INC -isystem $QT_INC/QtCore"
+LDLIBS="$QT_LIB -lpthread -ldl"
 
+# 1) 配置加载/校验（示例配置 app/config/gateway.json 由宏注入路径）
+"$CXX" $CXXFLAGS \
+    -DSMARTCAM_EXAMPLE_CONFIG="\"$PROJ/app/config/gateway.json\"" \
+    config_test.cpp "$PROJ/app/app/gatewayconfig.cpp" $LDLIBS \
+    -o config_test
 ./config_test
+
+# 2) Logger：等级过滤 / 行格式 / 多行 / 轮转
+"$CXX" $CXXFLAGS logger_test.cpp "$PROJ/app/logger.cpp" $LDLIBS -o logger_test
+./logger_test

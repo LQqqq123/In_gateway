@@ -1,6 +1,6 @@
 #include "mjpegserver.h"
+#include "logger.h"
 #include <QHostAddress>
-#include <QDebug>
 #include <QAbstractSocket>
 
 // 单核 A7 + 有限内存（128MB）：限制并发连接总数，含“已连上但还没发完请求”的连接
@@ -8,7 +8,7 @@ static const int kMaxClients = 8;
 
 MjpegServer::MjpegServer(QObject *parent) : QObject(parent)
 {
-    qDebug() << "[HTTP] MjpegServer constructor";
+    LOGD("HTTP", "MjpegServer created");
     connect(&m_server, &QTcpServer::newConnection,
             this, &MjpegServer::onNewConnection);
 }
@@ -20,26 +20,29 @@ bool MjpegServer::listen(quint16 port)
 
 bool MjpegServer::listen(const QHostAddress &address, quint16 port)
 {
-    bool ok = m_server.listen(address, port);
-    qDebug() << "[HTTP] listen" << address.toString() << ":" << port
-             << "result:" << ok
-             << "error:" << m_server.errorString();
+    const bool ok = m_server.listen(address, port);
+    if (ok) {
+        LOGI("HTTP", QString("listen %1:%2 ok").arg(address.toString()).arg(port));
+    } else {
+        LOGE("HTTP", QString("listen %1:%2 failed: %3")
+                         .arg(address.toString()).arg(port)
+                         .arg(m_server.errorString()));
+    }
     return ok;
 }
 
 void MjpegServer::onNewConnection()
 {
-    qDebug() << "[HTTP] newConnection triggered";
     while (m_server.hasPendingConnections()) {
         QTcpSocket *s = m_server.nextPendingConnection();
-
-        qDebug() << "[HTTP] new connection from"
-                 << s->peerAddress().toString()
-                 << s->peerPort();
+        LOGD("HTTP", QString("new connection from %1:%2")
+                         .arg(s->peerAddress().toString()).arg(s->peerPort()));
 
         // 连接数上限：m_reqBuf 里是还没发完请求的，m_clients 里是已经在推流的
         if (m_clients.size() + m_reqBuf.size() >= kMaxClients) {
-            qDebug() << "[HTTP] too many clients, reject";
+            LOGW("HTTP", QString("too many clients (streaming=%1 pending=%2 max=%3), reject %4:%5")
+                             .arg(m_clients.size()).arg(m_reqBuf.size()).arg(kMaxClients)
+                             .arg(s->peerAddress().toString()).arg(s->peerPort()));
             s->write("HTTP/1.1 503 Service Unavailable\r\n"
                      "Content-Length: 0\r\n"
                      "Connection: close\r\n\r\n");
@@ -68,30 +71,29 @@ void MjpegServer::onReadyRead()
 {
     QTcpSocket *s = qobject_cast<QTcpSocket *>(sender());
     if (!s) {
-        qDebug() << "[HTTP] readyRead but sender is not QTcpSocket";
+        LOGW("HTTP", "readyRead but sender is not QTcpSocket");
         return;
     }
 
     // 流式连接已经建立，后续数据不再按 HTTP 请求解析
-    qDebug() << "[HTTP] readyRead bytes:"
-             << s->bytesAvailable();
+    LOGD("HTTP", QString("readyRead %1 bytes").arg(s->bytesAvailable()));
     if (m_clients.contains(s))
         return;
 
     QByteArray &buf = m_reqBuf[s];
     buf.append(s->readAll());
 
-    qDebug() << "[HTTP] readyRead, buffer size:" << buf.size();
+    LOGD("HTTP", QString("request buffer size %1").arg(buf.size()));
 
     if (buf.size() > 8192) {
-        qDebug() << "[HTTP] request too large, close";
+        LOGW("HTTP", QString("request too large (%1 bytes), close").arg(buf.size()));
         s->disconnectFromHost();
         return;
     }
 
     // HTTP 请求头必须以 \r\n\r\n 结束
     if (!buf.contains("\r\n\r\n")) {
-        qDebug() << "[HTTP] request incomplete";
+        LOGD("HTTP", "request incomplete");
         return;
     }
 
@@ -100,7 +102,7 @@ void MjpegServer::onReadyRead()
     QList<QByteArray> parts = first.split(' ');
 
     if (parts.size() < 2) {
-        qDebug() << "[HTTP] bad request line:" << first;
+        LOGW("HTTP", QString("bad request line: %1").arg(QString::fromLatin1(first)));
         s->write("HTTP/1.1 400 Bad Request\r\n"
                  "Content-Length: 0\r\n"
                  "Connection: close\r\n\r\n");
@@ -118,11 +120,10 @@ void MjpegServer::onReadyRead()
     if (q >= 0)
         path = path.left(q);
 
-    qDebug() << "[HTTP] method:" << method
-             << "path:" << path;
-
     if (path == "/stream") {
-        qDebug() << "[HTTP] start stream";
+        LOGI("HTTP", QString("stream start: %1 %2 from %3:%4")
+                         .arg(QString::fromLatin1(method), QString::fromLatin1(path))
+                         .arg(s->peerAddress().toString()).arg(s->peerPort()));
 
         const QByteArray header =
             "HTTP/1.1 200 OK\r\n"
@@ -138,10 +139,12 @@ void MjpegServer::onReadyRead()
         m_clients.append(s);
         m_reqBuf.remove(s);
     } else if (path == "/snapshot") {
-        qDebug() << "[HTTP] snapshot request";
+        // 抓图是低频轮询接口，正常请求只打 debug：默认 info 时不能每次抓图都写一行 SD 日志
+        LOGD("HTTP", QString("snapshot request from %1:%2")
+                         .arg(s->peerAddress().toString()).arg(s->peerPort()));
 
         if (m_latestJpeg.isEmpty()) {
-            qDebug() << "[HTTP] no jpeg yet";
+            LOGW("HTTP", "snapshot requested but no frame yet, 503");
 
             s->write("HTTP/1.1 503 Service Unavailable\r\n"
                      "Content-Length: 0\r\n"
@@ -162,7 +165,9 @@ void MjpegServer::onReadyRead()
         m_reqBuf.remove(s);
         s->disconnectFromHost();
     } else {
-        qDebug() << "[HTTP] path not found:" << path;
+        LOGW("HTTP", QString("404 %1 %2 from %3:%4")
+                         .arg(QString::fromLatin1(method), QString::fromLatin1(path))
+                         .arg(s->peerAddress().toString()).arg(s->peerPort()));
 
         s->write("HTTP/1.1 404 Not Found\r\n"
                  "Content-Length: 0\r\n"
@@ -180,9 +185,15 @@ void MjpegServer::onDisconnected()
     if (!s)
         return;
 
-    qDebug() << "[HTTP] disconnected";
+    // 推流客户端的断开是长期连接事件，记 info；还没开始推流就断开的（抓图、扫描）只记 debug
+    const bool wasStreaming = m_clients.removeAll(s) > 0;
+    if (wasStreaming) {
+        LOGI("HTTP", QString("stream client disconnected: %1:%2")
+                         .arg(s->peerAddress().toString()).arg(s->peerPort()));
+    } else {
+        LOGD("HTTP", "non-stream connection closed");
+    }
 
-    m_clients.removeAll(s);
     m_reqBuf.remove(s);
     s->deleteLater();
 }
@@ -217,7 +228,9 @@ void MjpegServer::broadcastFrame(const QByteArray &jpeg)
 
         // 发送缓冲区过大，说明客户端接收太慢，断开该客户端
         if (s->bytesToWrite() > 512 * 1024) {
-            qDebug() << "[HTTP] slow client, disconnect";
+            LOGW("HTTP", QString("slow client (bytesToWrite=%1), disconnect %2:%3")
+                             .arg(s->bytesToWrite())
+                             .arg(s->peerAddress().toString()).arg(s->peerPort()));
             m_clients.removeAt(i);
             s->disconnectFromHost();
             continue;
@@ -225,8 +238,7 @@ void MjpegServer::broadcastFrame(const QByteArray &jpeg)
 
         qint64 written = s->write(chunk);
         if (written < 0) {
-            qDebug() << "[HTTP] write failed:"
-                     << s->errorString();
+            LOGW("HTTP", QString("write failed: %1").arg(s->errorString()));
             m_clients.removeAt(i);
             s->disconnectFromHost();
         }
