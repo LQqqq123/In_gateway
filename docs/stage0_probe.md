@@ -12,8 +12,36 @@
 | 格式 | `YUYV 4:2:2` + `MJPG (Motion-JPEG, compressed)` | 代码只取 MJPEG，OK |
 | 分辨率 | 列表覆盖 320x240、640x480、800x600、1280x720 等多档（1280x720 在 YUYV 与 MJPG 两段都出现） | `1280x720` 可用 |
 | 帧率档位 | `30 / 25 / 24 / 15 / 10 / 7.5 / 5` fps | `camera.fps = 15` 可用；30fps 档存在但单核 A7 建议 15 |
-| 曝光/增益控制项 | **待补**：`v4l2-ctl -d /dev/video1 --list-ctrls` 的输出在截图顶部被截断 | Phase 5 `CameraControl` 前必须拿到 |
-| 节点号是否漂移 | **待验证**：需拔插摄像头前后各 `ls /dev/video*` 对比 | 决定重连时是死认 `/dev/video1` 还是要按能力扫描 |
+| 曝光/增益控制项 | 见 1.1：共 11 个控件；**没有 `Exposure, Auto Priority`** | Phase 5 `CameraControl` 必须"控件缺失就跳过"，不能硬设 |
+| 节点号是否漂移 | **待验证**：12-25 这次拔插测试被粘贴的中文注释打断没跑出来（见第 7 节） | 决定重连时是死认 `/dev/video1` 还是要按能力扫描 |
+
+### 1.1 `v4l2-ctl -d /dev/video1 --list-ctrls` 实测（12-25）
+
+| 控件 | 类型 | 范围 / 默认值 | 备注 |
+|---|---|---|---|
+| `brightness` | int | 0..255，默认 128 | 可用 |
+| `contrast` | int | 0..255，默认 32 | 可用 |
+| `saturation` | int | 0..255，默认 32 | 可用 |
+| `white_balance_temperature_auto` | bool | 默认 1 | 自动白平衡 |
+| `gain` | int | 0..255，默认 0 | 配置里 `exposure.gain = 0` 在范围内 |
+| `power_line_frequency` | menu | 0..2，**默认 2** | 菜单一般为 0=Disabled / 1=50Hz / 2=60Hz，国内应设 **1**；Phase 5 需新增配置项 `camera.exposure.powerLineFrequency` |
+| `white_balance_temperature` | int | 0..10000，默认 4600，`flags=inactive` | 自动白平衡开着时不可写 |
+| `sharpness` | int | 0..255，默认 24 | 可用 |
+| `backlight_compensation` | int | 0..2，默认 1 | 可用 |
+| `exposure_auto` | menu | 0..3，**默认 3**（Aperture Priority） | 设 1（Manual）之后才能写 `exposure_absolute` |
+| `exposure_absolute` | int | 1..10000，默认 156，`flags=inactive` | `inactive` 是因为 `exposure_auto=3`；配置里 `exposure.value = 300` 在范围内（UVC 单位 100µs ≈ 30ms） |
+
+其它输出：
+
+- `error 5 getting ext_ctrl Exposure, Auto Priority` —— 该相机**没有** `exposure_auto_priority` 控件（EIO）。
+  `CameraControl` 必须逐项 `VIDIOC_QUERYCTRL`，缺失的控件记一条 warn 后跳过，不能当失败。
+- 同时刷了一行内核信息 `uvcvideo: Failed to query (GET_CUR) UVC control 3 on unit 1: -32 (exp. 1)`（-32 = EPIPE）：
+  老 UVC 固件的 quirk，**不影响 MJPEG 采集**，不用管。
+
+结论（给 Phase 5）：`CameraControl` 的最小集合是
+`exposure_auto`(1=manual) → `exposure_absolute` → `gain` → `power_line_frequency`(1=50Hz) →
+`white_balance_temperature_auto` / `white_balance_temperature` → `brightness`；
+全部按"存在才设、失败不致命"处理。
 
 ## 2. GPIO
 
@@ -30,8 +58,13 @@
   - chip3：`cd_gpio103` ~ `cd_gpio113` 一整段
   - chip4：`cd_gpio129` ~ `cd_gpio140` 一整段
 - **chip1（32 ~ 63）在 dump 里没有列出任何占用** → 触发输入优先在这里挑；最终以板子原理图/排针丝印为准。
-- **待验证**：`ls /sys/class/gpio` 是否含 `export`（内核是否开 `CONFIG_GPIO_SYSFS`）；
-  `echo 32 > /sys/class/gpio/export` 试一下能不能成功（不能就改用 libgpiod 或字符设备 `/dev/gpiochipN`）。
+- **sysfs GPIO 可用（12-25 复查）**：`/sys/class/gpio` 下有 `export`、`unexport`，还有一个别人已经导出的 `gpio133`；
+  `gpiochip0/32/64/96/128` 分别指向 `209c000.gpio` / `20a0000.gpio` / `20a4000.gpio` / `20a8000.gpio` / `20ac000.gpio`，
+  `gpiochip504` 指向 snvs。即 **sysfs 编号 = bank 基址 + 偏移**（如 `gpio32` = GPIO2_IO0）。
+- 说明 `echo N > /sys/class/gpio/export` 这条路是通的（`gpio133` 就是被导出出来的）。
+- **待验证**：`echo 32 > /sys/class/gpio/export` 能否成功（chip1 没被占用，预期可以）。
+- 注意：i.MX6ULL 的 sysfs GPIO 没有边沿中断（`edge` 只有 `none`），**触发输入只能轮询**（100~200ms 一次足够）；
+  要用中断得走 `/dev/gpiochipN` 的字符设备接口（是否启用 `CONFIG_GPIO_CDEV` 待确认）。
 
 ## 3. 串口
 
@@ -41,7 +74,12 @@
 ## 4. 看门狗
 
 - `/dev/watchdog`（char 10:130）和 `/dev/watchdog0`（char 248:0）都存在 → **Phase 6 硬件看门狗可做**
-- **待补**：`cat /sys/class/watchdog/watchdog0/identity`、`cat /sys/class/watchdog/watchdog0/timeout`
+- `/sys/class/watchdog/` **不存在**（`cat: ... No such file or directory`）→ 内核没开 `CONFIG_WATCHDOG_SYSFS`，
+  `identity` / `timeout` 读不到。
+- 结论：Phase 6 的 `Watchdog` 类**只能用 ioctl 实现**：`WDIOC_GETTIMEOUT` / `WDIOC_SETTIMEOUT` / `WDIOC_KEEPALIVE`，
+  不要依赖 sysfs；也不要只做 `open()+write()+close()`（那样超时不可控，且没做 magic close 会直接复位）。
+- 测试注意：往 `/dev/watchdog` 写数据后正常 close（无 `V` magic close）会在超时后**重启板子**，
+  第一次验证要先 `ioctl(WDIOC_GETTIMEOUT)` 读出当前值、并把喂狗周期留足余量。
 
 ## 5. 存储
 
@@ -71,18 +109,38 @@ Thu Jan  1 00:01:24 1970  0.000000 seconds
 
 - **RTC 没有电/没有设置，系统时间停在 1970**。这会让 `eventId` 的 UTC 时间、日志时间戳、
   MQTT 时间戳、`retentionDays` 清理全部错乱。
-- 必须在 Phase 3 之前解决：Buildroot 里启用 NTP（`ntpd`/`ntpdate`），或者板端开机脚本校时；
-  离线现场要先在产线/开机流程里 `date -s` 写入大致时间（再用 NTP 校正）。
-- 已经可以用的：`cat /proc/sys/kernel/random/boot_id` → `30bc9264-30c3-4198-b057-8cb70167219c`
-  （`eventId` 的 bootId 段可用它前 6 位）。
-- 待确认：`which ntpd ntpdate`、网络是否可达、`/etc/init.d/` 里有没有 `S49ntp` 之类脚本。
+- 12-25 复查：`which ntpd ntpdate` → `/usr/sbin/ntpd`、`/usr/bin/ntpdate` **都在**；
+  `/etc/init.d/` 里有 **`S49ntp`**（另有 `S40network`、`S45network-manager`、`S50telnet`）。
+  但时间仍是 1970 → **S49ntp 没有生效**（开机时网络还没起来 / 没有 `/etc/ntp.conf` / 没有默认网关），
+  待排查（见第 7 节）。
+- 代码侧兜底（2.1 Logger、3 EventStore 都必须有）：
+  - 系统时间无效（UTC 年份 < 2020）时，日志/事件里打标记 `timeValid=false`，
+    并且**不要**用当前时间去判断 `retentionDays` 清理（否则刚写的记录会被当成 1970 年的旧数据删掉）。
+  - `eventId` 用 `bootId 前 6 位 + 单调序号`，时间只作为附加字段，没对时也不会重号。
+- 已经可以用的：`cat /proc/sys/kernel/random/boot_id` → `30bc9264-30c3-4198-b057-8cb70167219c`。
 
-## 7. 本次摸底还缺的输出（下次补）
+## 7. 还缺的输出（下次补，共 3 条）
 
 ```bash
-v4l2-ctl -d /dev/video1 --list-ctrls       # 曝光/增益/防闪烁等控制项（Phase 5 前置）
-ls -l /sys/class/gpio; cat /sys/class/gpio/export 2>&1
-cat /sys/class/watchdog/watchdog0/identity; cat /sys/class/watchdog/watchdog0/timeout
-# 拔掉摄像头 → ls /dev/video* → 插回 → ls /dev/video*
-which ntpd ntpdate; cat /etc/init.d/S* | head -3
+# 1) 拔插测试：单独一行跑，别带中文注释（12-25 那次就是注释被 shell 当成命令了）
+ls /dev/video*; # 然后拔掉摄像头 → ls /dev/video* → 插回 → sleep 5 → ls /dev/video*
+
+# 2) S49ntp 为什么没对时 / 网络通不通
+cat /etc/ntp.conf; ps w | grep -c [n]tpd; ip a; ping -c1 223.5.5.5; ntpdate -u 223.5.5.5
+
+# 3) GPIO chip1 能不能导出（chip1 空着，预期可以）
+echo 32 > /sys/class/gpio/export; ls /sys/class/gpio/gpio32; cat /sys/class/gpio/gpio32/direction
+echo 32 > /sys/class/gpio/unexport
 ```
+
+## 8. 阶段 0 收尾状态
+
+| 摸底项 | 状态 |
+|---|---|
+| 摄像头格式/分辨率/帧率 | ✅ 完成（1280x720 MJPG，15fps 可用） |
+| 摄像头控制项（曝光/增益/防闪烁） | ✅ 完成（11 个控件，无 Exposure Auto Priority） |
+| 摄像头节点号是否漂移 | ⏳ 缺一次拔插对比 |
+| GPIO 可用性与编号规则 | ✅ 完成（sysfs 可用；chip1 空闲，待试导出） |
+| 串口 / 看门狗设备 | ✅ 完成（`/dev/ttymxc2`、`/dev/watchdog`；看门狗无 sysfs，走 ioctl） |
+| 存储余量 | ✅ 完成（rootfs 剩 341MB → maxSpoolBytes 已降为 128MB） |
+| 时间/NTP | ⏳ 有 `ntpd`/`ntpdate`/`S49ntp` 但没生效，待排查 |
