@@ -1,6 +1,8 @@
 # 编译产物
 build/
 build-*/
+# 如 app/build_headless（CONFIG+=headless 单独构建目录）
+build_*/
 bin/
 lib/
 *.o

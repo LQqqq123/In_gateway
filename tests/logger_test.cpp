@@ -94,6 +94,18 @@ int main()
             check(c.contains("[TIME?]"), "时间无效时带 [TIME?]");
     }
 
+    // 2.5 落盘及时性：不调 flush()，别的读取方也必须能立刻看到刚写的行。
+    // 回归 Qt 5.12 的 QFileDevice 默认 16KB 用户态写缓冲（qfiledevice.cpp: buffered = !(openMode & Unbuffered)）：
+    // 以前日志文件没带 Unbuffered，板上进程被 kill/断电后 /var/log/smartcam.log 一直是 0 字节。
+    {
+        const QString f = dir + "/immediate.log";
+        Logger::instance().configure(Logger::Info, f, 1024 * 1024, 3);
+        LOGI("IMM", "visible-without-flush");
+        const QByteArray c = readAll(f); // 故意不 flush()
+        check(c.contains("visible-without-flush"), "不 flush 也已在文件里（没被 Qt 写缓冲扣住）");
+        check(Logger::instance().fileSize() == QFileInfo(f).size(), "不 flush 时 fileSize() 与实际大小一致");
+    }
+
     // 3. 多行消息：每一行都要带前缀，末尾换行不能多出空行
     {
         const QString f = dir + "/multi.log";

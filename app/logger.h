@@ -19,6 +19,8 @@ struct GatewayConfig;
 // 设计取舍：
 // - 控制台（stderr）始终输出；logging.file 非空时再写文件（板子上 systemd/init 会收 stderr）。
 // - 不做 fsync：日志丢最后几行无所谓，避免每行一次刷盘把 SD 卡拖死。
+//   但日志文件必须用 QIODevice::Unbuffered 打开：Qt 5.12 的 QFileDevice 默认有 16KB 用户态写缓冲，
+//   不带 Unbuffered 时进程被 kill/崩溃/断电会把缓冲里的日志整体丢掉（板端实测文件一直是 0 字节）。
 // - 高频路径不要打 info 以上：默认 info 时每帧/每次轮询都不应产生日志。
 class Logger
 {

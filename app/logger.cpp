@@ -84,7 +84,12 @@ void Logger::openLocked()
     }
 
     m_out.setFileName(m_file);
-    if (!m_out.open(QIODevice::WriteOnly | QIODevice::Append)) {
+    // 必须带 Unbuffered：Qt 5.12 的 QFileDevice 默认把写攒在 16KB 用户态缓冲里
+    // （qtbase/src/corelib/io/qfiledevice.cpp：buffered = !(openMode & Unbuffered)，
+    // 小包一律 writeBuffer.append()，直到 flush()/close() 才真正 write(2)）。
+    // 板子上进程被 kill/崩溃/断电时缓冲没落盘，实测 /var/log/smartcam.log 一直是 0 字节。
+    // 这里不是 fsync：每条日志只是立刻 write(2) 进内核页缓存，开销很小，掉电仍可能丢最后几行。
+    if (!m_out.open(QIODevice::WriteOnly | QIODevice::Append | QIODevice::Unbuffered)) {
         std::fprintf(stderr, "logger: 无法打开日志文件 %s: %s，改为只输出到控制台\n",
                      qPrintable(m_file), qPrintable(m_out.errorString()));
         m_file.clear();
