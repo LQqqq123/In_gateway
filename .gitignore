@@ -39,6 +39,13 @@ tests/logger_test
 tests/framestats_test
 tests/v4l2devicepick_test
 
+# Python 编译缓存
+*.pyc
+__pycache__/
+
+# git bundle（往无 adb 的板子传代码时的临时产物）
+*.bundle
+
 # 日志、临时文件
 *.log
 *.tmp
