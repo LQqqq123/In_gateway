@@ -1,5 +1,5 @@
 #include "logger.h"
-#include "app/gatewayconfig.h"
+#include "gatewayconfig.h"
 
 #include <QByteArray>
 #include <QDateTime>

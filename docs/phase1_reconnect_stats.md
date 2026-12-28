@@ -132,7 +132,7 @@
 | `app/v4l2devicepick.h/.cpp`（新） | `candidateCaptureDevices()` / `isCaptureCaps()` |
 | `app/v4l2framesource.h/.cpp` | 常驻循环、设备探测、4 类掉线判定、统计接入、`statsUpdated` 信号、`lastStats()` |
 | `app/main.cpp` | 传 `statsIntervalSec*1000`；`statsUpdated` → `LOGI("camera", formatFrameStats(s))` |
-| `app/app/gatewayconfig.h/.cpp` | `camera.statsIntervalSec` 解析/校验/摘要 |
+| `app/gatewayconfig.h/.cpp` | `camera.statsIntervalSec` 解析/校验/摘要 |
 | `app/config/gateway.json` | 加 `"statsIntervalSec": 1` |
 | `app/smartcam.pro` | 两个分支都加 4 个新源文件/头文件 |
 | `tests/framestats_test.cpp`（新） | 退避表、fps 窗口、丢帧、无帧判定、重连计数、行格式、`windowMs=0` |

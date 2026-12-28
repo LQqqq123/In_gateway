@@ -43,8 +43,8 @@ FLAGS = [
 
 
 def _walk_sources(root):
-    """递归遍历 app 目录（含 app/app 这类子目录），按路径升序产出文件绝对路径。
-    跳过 build 目录：里面是 qmake/moc 生成的 moc_*.cpp，不属于源码。"""
+    """递归遍历 app 目录（以后若分子目录也能自动带上），按路径升序产出文件绝对路径。
+    跳过 build/build_headless 目录：里面是 qmake/moc 生成的 moc_*.cpp，不属于源码。"""
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = sorted(d for d in dirnames if d != "build" and not d.startswith("."))
         for name in sorted(filenames):

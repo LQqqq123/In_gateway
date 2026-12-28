@@ -13,14 +13,14 @@ contains(CONFIG, headless) {
                framestats.cpp \
                mjpegserver.cpp \
                logger.cpp \
-               app/gatewayconfig.cpp
+               gatewayconfig.cpp
     HEADERS += framesource.h \
                v4l2framesource.h \
                v4l2devicepick.h \
                framestats.h \
                mjpegserver.h \
                logger.h \
-               app/gatewayconfig.h
+               gatewayconfig.h
 } else {
     QT += widgets network
     SOURCES += main.cpp \
@@ -30,7 +30,7 @@ contains(CONFIG, headless) {
                framestats.cpp \
                mjpegserver.cpp \
                logger.cpp \
-               app/gatewayconfig.cpp
+               gatewayconfig.cpp
     HEADERS += mainwindow.h \
                framesource.h \
                v4l2framesource.h \
@@ -38,7 +38,7 @@ contains(CONFIG, headless) {
                framestats.h \
                mjpegserver.h \
                logger.h \
-               app/gatewayconfig.h
+               gatewayconfig.h
 }
 
 CONFIG += c++11

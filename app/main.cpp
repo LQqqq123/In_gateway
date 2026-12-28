@@ -7,7 +7,7 @@
 #include "v4l2framesource.h"
 #include "mjpegserver.h"
 #include "logger.h"
-#include "app/gatewayconfig.h"
+#include "gatewayconfig.h"
 
 #include <QDateTime>
 #include <QDir>
