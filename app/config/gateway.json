@@ -5,6 +5,7 @@
     "width": 1280,
     "height": 720,
     "fps": 15,
+    "statsIntervalSec": 1,
     "ring": { "slots": 8, "slotSizeBytes": 131072 },
     "preview": false,
     "exposure": { "auto": true, "value": 300, "gain": 0 }

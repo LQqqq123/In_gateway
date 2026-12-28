@@ -77,6 +77,7 @@ int main()
         check(c.camera.device == "/dev/video1", "默认 camera.device");
         check(c.camera.width == 1280 && c.camera.height == 720, "默认 1280x720");
         check(c.camera.fps == 15, "默认 fps");
+        check(c.camera.statsIntervalSec == 1, "默认 statsIntervalSec=1");
         check(c.camera.ring.slotCount == 8, "默认 ring.slotCount");
         check(c.camera.ring.slotSizeBytes == 131072, "默认 ring.slotSizeBytes");
         check(!c.camera.preview, "默认 preview=false");
@@ -113,6 +114,15 @@ int main()
     expectErr(withCamera("{\"fps\":61}"), "cam_fps61", "camera.fps 必须在 1..60", "fps=61");
     expectOk(withCamera("{\"fps\":1}"), "cam_fps1", "fps=1");
     expectOk(withCamera("{\"fps\":60}"), "cam_fps60", "fps=60");
+    expectOk(withCamera("{\"statsIntervalSec\":0}"), "cam_stats0", "statsIntervalSec=0（关统计）");
+    expectOk(withCamera("{\"statsIntervalSec\":30}"), "cam_stats30", "statsIntervalSec=30");
+    expectOk(withCamera("{\"statsIntervalSec\":3600}"), "cam_stats3600", "statsIntervalSec=3600（上限）");
+    expectErr(withCamera("{\"statsIntervalSec\":-1}"), "cam_stats_neg",
+              "camera.statsIntervalSec 必须在 0..3600（0=关）", "statsIntervalSec=-1");
+    expectErr(withCamera("{\"statsIntervalSec\":3601}"), "cam_stats_over",
+              "camera.statsIntervalSec 必须在 0..3600（0=关）", "statsIntervalSec=3601");
+    expectErr(withCamera("{\"statsIntervalSec\":\"1\"}"), "cam_stats_str",
+              "camera.statsIntervalSec 必须为整数", "statsIntervalSec 是字符串");
     expectErr(withCamera("{\"preview\":1}"), "cam_pv", "camera.preview 必须为布尔值", "preview 类型错误");
     expectErr(withCamera("{\"ring\":3}"), "cam_ring_t", "camera.ring 必须是对象", "ring 类型错误");
     expectErr(withCamera("{\"ring\":{\"slots\":3}}"), "cam_slots3",
@@ -207,6 +217,7 @@ int main()
         const QString s = summarizeConfig(r.config);
         check(s.contains("gateway.id=gw-imx6ull-01 location=line-A"), "摘要 gateway 行");
         check(s.contains("camera: /dev/video1 1280x720 fps=15 ring=8x128KB preview=off"), "摘要 camera 行");
+        check(s.contains("stats=1s"), "摘要 camera 行带 stats 周期");
         check(s.contains("http: on bind=0.0.0.0 :8080"), "摘要 http 行");
         check(s.contains("logging: info -> /var/log/smartcam.log max=5120KB rot=3"), "摘要 logging 行");
         check(s.contains("storage: /var/lib/smartcam retention=7d max=128MB fsync=on"), "摘要 storage 行");

@@ -1,5 +1,6 @@
 #!/bin/sh
-# 宿主（x86-64）单测：配置加载/校验 + Logger。不交叉编译，直接用宿主 g++ + 宿主 QtCore。
+# 宿主（x86-64）单测：配置加载/校验 + Logger + FrameStats/退避 + 设备探测纯逻辑。
+# 不交叉编译，直接用宿主 g++ + 宿主 QtCore。
 # 用法：./tests/run.sh      （可覆盖：CXX=g++ QT_INC=... QT_LIB=... ./tests/run.sh）
 set -e
 cd "$(dirname "$0")"
@@ -23,3 +24,11 @@ LDLIBS="$QT_LIB -lpthread -ldl"
 # 2) Logger：等级过滤 / 行格式 / 多行 / 轮转
 "$CXX" $CXXFLAGS logger_test.cpp "$PROJ/app/logger.cpp" $LDLIBS -o logger_test
 ./logger_test
+
+# 3) FrameStats / 重连退避：fps 窗口 / 丢帧计数 / 无帧判定 / 重连计数 / 行格式
+"$CXX" $CXXFLAGS framestats_test.cpp "$PROJ/app/framestats.cpp" $LDLIBS -o framestats_test
+./framestats_test
+
+# 4) 设备探测纯逻辑：候选节点顺序 + QUERYCAP 能力判定
+"$CXX" $CXXFLAGS v4l2devicepick_test.cpp "$PROJ/app/v4l2devicepick.cpp" $LDLIBS -o v4l2devicepick_test
+./v4l2devicepick_test

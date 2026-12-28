@@ -36,6 +36,8 @@ Makefile.Release
 # 宿主单测产物
 tests/config_test
 tests/logger_test
+tests/framestats_test
+tests/v4l2devicepick_test
 
 # 日志、临时文件
 *.log

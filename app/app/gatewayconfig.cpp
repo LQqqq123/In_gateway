@@ -121,6 +121,9 @@ ConfigLoadResult loadGatewayConfig(const QString &path)
             { res.error = err; return res; }
         if (o.contains("fps")     && !readInt(o.value("fps"), c.camera.fps, "camera.fps", err))
             { res.error = err; return res; }
+        if (o.contains("statsIntervalSec") &&
+            !readInt(o.value("statsIntervalSec"), c.camera.statsIntervalSec, "camera.statsIntervalSec", err))
+            { res.error = err; return res; }
         if (o.contains("preview") && !readBool(o.value("preview"), c.camera.preview, "camera.preview", err))
             { res.error = err; return res; }
         if (o.contains("ring")) {
@@ -148,6 +151,8 @@ ConfigLoadResult loadGatewayConfig(const QString &path)
     if (c.camera.device.isEmpty())                   { res.error = "camera.device 不能为空（如 /dev/video1）"; return res; }
     if (c.camera.width <= 0 || c.camera.height <= 0) { res.error = "camera.width/height 必须 > 0"; return res; }
     if (c.camera.fps <= 0 || c.camera.fps > 60)      { res.error = "camera.fps 必须在 1..60"; return res; }
+    if (c.camera.statsIntervalSec < 0 || c.camera.statsIntervalSec > 3600)
+        { res.error = "camera.statsIntervalSec 必须在 0..3600（0=关）"; return res; }
     if (c.camera.ring.slotCount < 4)                 { res.error = "camera.ring.slots 必须 >= 4（latest 常驻占 1 槽）"; return res; }
     if (c.camera.ring.slotSizeBytes < 16 * 1024)     { res.error = "camera.ring.slotSizeBytes 至少 16KB"; return res; }
 
@@ -256,11 +261,12 @@ QString summarizeConfig(const GatewayConfig &c)
 {
     QStringList s;
     s << QString("gateway.id=%1 location=%2").arg(c.gateway.id, c.gateway.location);
-    s << QString("camera: %1 %2x%3 fps=%4 ring=%5x%6KB preview=%7")
+    s << QString("camera: %1 %2x%3 fps=%4 ring=%5x%6KB preview=%7 stats=%8s")
          .arg(c.camera.device).arg(c.camera.width).arg(c.camera.height)
          .arg(c.camera.fps).arg(c.camera.ring.slotCount)
          .arg(c.camera.ring.slotSizeBytes / 1024)
-         .arg(c.camera.preview ? "on" : "off");
+         .arg(c.camera.preview ? "on" : "off")
+         .arg(c.camera.statsIntervalSec);
     s << QString("http: %1 bind=%2 :%3")
          .arg(c.http.enabled ? "on" : "off").arg(c.http.bindAddress).arg(c.http.port);
     s << QString("logging: %1 -> %2 max=%3KB rot=%4")

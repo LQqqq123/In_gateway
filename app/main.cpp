@@ -188,7 +188,8 @@ int main(int argc, char *argv[])
 
     LOGI("main", QString("mode: %1").arg(wantPreview ? "gui (全屏预览)" : "headless"));
 
-    V4l2FrameSource source(config.camera.device, config.camera.width, config.camera.height);
+    V4l2FrameSource source(config.camera.device, config.camera.width, config.camera.height,
+                            config.camera.statsIntervalSec * 1000);
     MjpegServer server;
 
     // headless 下没有状态栏，状态串改由日志兜底（以前只进预览窗口的 QLabel，现场等于静默）
@@ -206,6 +207,11 @@ int main(int argc, char *argv[])
     QObject::connect(&source, &FrameSource::frameReady,
                      &server, &MjpegServer::broadcastFrame);
     QObject::connect(&source, &FrameSource::status, &logCameraStatus);
+    // 帧统计每秒一行 info（camera.statsIntervalSec 可调，0 = 关）：
+    // 现场没有预览窗口，fps/丢帧/无帧/重连次数只能从日志和 /health 看出来
+    QObject::connect(&source, &V4l2FrameSource::statsUpdated, [](const FrameStats &s) {
+        LOGI("camera", formatFrameStats(s));
+    });
 #ifndef SMARTCAM_HEADLESS
     if (win) {
         QObject::connect(&source, &FrameSource::frameReady,

@@ -16,6 +16,9 @@ struct GatewayConfig
         int width  = 1280;
         int height = 720;
         int fps    = 15;
+        // 帧统计（fps/丢帧/无帧/重连次数）写日志的周期，0 = 不打统计日志。
+        // 默认 1 秒一条 info；嫌 SD 卡写得勤可改成 5~30（单条 ~90 字节）
+        int statsIntervalSec = 1;
         struct Ring {
             // 注意：不能叫 slots！slots 是 Qt 的关键字宏（qobjectdefs.h 里 #define slots），
             // 写成 int slots = 8; 会被宏展开成 int = 8; 直接语法错误。JSON 里的键名仍然是 "slots"。

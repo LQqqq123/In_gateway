@@ -9,11 +9,15 @@ contains(CONFIG, headless) {
     DEFINES += SMARTCAM_HEADLESS
     SOURCES += main.cpp \
                v4l2framesource.cpp \
+               v4l2devicepick.cpp \
+               framestats.cpp \
                mjpegserver.cpp \
                logger.cpp \
                app/gatewayconfig.cpp
     HEADERS += framesource.h \
                v4l2framesource.h \
+               v4l2devicepick.h \
+               framestats.h \
                mjpegserver.h \
                logger.h \
                app/gatewayconfig.h
@@ -22,12 +26,16 @@ contains(CONFIG, headless) {
     SOURCES += main.cpp \
                mainwindow.cpp \
                v4l2framesource.cpp \
+               v4l2devicepick.cpp \
+               framestats.cpp \
                mjpegserver.cpp \
                logger.cpp \
                app/gatewayconfig.cpp
     HEADERS += mainwindow.h \
                framesource.h \
                v4l2framesource.h \
+               v4l2devicepick.h \
+               framestats.h \
                mjpegserver.h \
                logger.h \
                app/gatewayconfig.h
