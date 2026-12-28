@@ -35,7 +35,7 @@
 - **不能**在 `run()` 开头写 `m_stop=false`：`start()` 之后可能立刻 `stop()`，会吞掉 `requestStop()`。
   Worker 每次 `start()` 都是新对象，`std::atomic<bool> m_stop{false}` 的初值已由成员初始化保证。
 
-## 2. 设备探测（`app/v4l2devicepick.h/.cpp` + `V4l2Worker::tryDevice()`）
+## 2. 设备探测（`app/camera/v4l2devicepick.h/.cpp` + `V4l2Worker::tryDevice()`）
 
 候选顺序由纯函数 `candidateCaptureDevices(preferred)` 给出：**配置的 `camera.device` 排第一**，
 后面补 `/dev/video0 … /dev/video9`（去重、首选前后空白去掉）。空首选就是 video0..9 十个。
@@ -72,7 +72,7 @@
 恢复成功的状态串（→ INFO）：
 `reconnected /dev/video1 1280x720 MJPG (attempt 2)`（`attempt` = 第几次尝试成功；首次打开是 `video /dev/video1 1280x720 MJPG`）。
 
-## 4. 退避表（`backoffDelayMs(attempt)`，`app/framestats.cpp`）
+## 4. 退避表（`backoffDelayMs(attempt)`，`app/camera/framestats.cpp`）
 
 | 已连续失败 attempt | 0 | 1 | 2 | 3 | 4 | 5 及以上 |
 |---|---|---|---|---|---|---|
@@ -81,7 +81,7 @@
 `attempt < 0` 按 0 处理；`attempt` 很大（如 100000）也不会溢出，直接返回 30s。
 起点 1s 是为了「拔掉几秒内插回」能快速恢复，封顶 30s 是为了长期无相机时不刷日志。
 
-## 5. FrameStats（`app/framestats.h/.cpp`）
+## 5. FrameStats（`app/camera/framestats.h/.cpp`）
 
 纯逻辑 + 单调时钟，宿主单测可用假时间戳直接喂 `FrameStatsMeter`。
 
@@ -128,11 +128,11 @@
 
 | 文件 | 说明 |
 |---|---|
-| `app/framestats.h/.cpp`（新） | `FrameStats` / `FrameStatsMeter` / `backoffDelayMs()` / `formatFrameStats()` / `monotonicMs()` |
-| `app/v4l2devicepick.h/.cpp`（新） | `candidateCaptureDevices()` / `isCaptureCaps()` |
-| `app/v4l2framesource.h/.cpp` | 常驻循环、设备探测、4 类掉线判定、统计接入、`statsUpdated` 信号、`lastStats()` |
+| `app/camera/framestats.h/.cpp`（新） | `FrameStats` / `FrameStatsMeter` / `backoffDelayMs()` / `formatFrameStats()` / `monotonicMs()` |
+| `app/camera/v4l2devicepick.h/.cpp`（新） | `candidateCaptureDevices()` / `isCaptureCaps()` |
+| `app/camera/v4l2framesource.h/.cpp` | 常驻循环、设备探测、4 类掉线判定、统计接入、`statsUpdated` 信号、`lastStats()` |
 | `app/main.cpp` | 传 `statsIntervalSec*1000`；`statsUpdated` → `LOGI("camera", formatFrameStats(s))` |
-| `app/gatewayconfig.h/.cpp` | `camera.statsIntervalSec` 解析/校验/摘要 |
+| `app/core/gatewayconfig.h/.cpp` | `camera.statsIntervalSec` 解析/校验/摘要 |
 | `app/config/gateway.json` | 加 `"statsIntervalSec": 1` |
 | `app/smartcam.pro` | 两个分支都加 4 个新源文件/头文件 |
 | `tests/framestats_test.cpp`（新） | 退避表、fps 窗口、丢帧、无帧判定、重连计数、行格式、`windowMs=0` |

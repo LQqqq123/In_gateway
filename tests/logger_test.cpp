@@ -1,6 +1,6 @@
 // Logger 宿主（x86-64）单测：等级过滤、行格式（UTC 毫秒 + 等级 + 模块）、多行、文件轮转。
 // 用法：./tests/run.sh
-#include "logger.h"
+#include "core/logger.h"
 
 #include <QByteArray>
 #include <QDir>

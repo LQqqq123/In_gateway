@@ -1,7 +1,7 @@
 // FrameStats / 重连退避 宿主（x86-64）单测：fps 窗口、丢帧计数、无帧判定、重连计数、行格式。
 // 用假时间戳喂 FrameStatsMeter，不依赖真实摄像头/真实时钟。
 // 用法：./tests/run.sh
-#include "framestats.h"
+#include "camera/framestats.h"
 
 #include <QString>
 

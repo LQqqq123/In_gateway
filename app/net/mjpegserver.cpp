@@ -1,5 +1,5 @@
 #include "mjpegserver.h"
-#include "logger.h"
+#include "core/logger.h"
 #include <QHostAddress>
 #include <QAbstractSocket>
 

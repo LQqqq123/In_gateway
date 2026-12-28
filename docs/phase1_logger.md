@@ -6,9 +6,9 @@
 
 | 文件 | 内容 |
 |---|---|
-| `app/logger.h` / `app/logger.cpp` | 新增单例 `Logger`：等级过滤 + UTC 毫秒时间戳 + 模块名 + 文件轮转 |
+| `app/core/logger.h` / `app/core/logger.cpp` | 新增单例 `Logger`：等级过滤 + UTC 毫秒时间戳 + 模块名 + 文件轮转 |
 | `app/main.cpp` | 启动时 `Logger::instance().configure(config)`；`qWarning`/`qInfo` 全部换成 `LOGW`/`LOGI`；相机状态串额外进日志（`camera` 模块）；系统时间无效时打一条 warn |
-| `app/mjpegserver.cpp` | 23 处 `qDebug` 全部换成 `LOGD/LOGI/LOGW/LOGE`，并重新分级：连接/抓图类降到 debug，推流开始/断开、拒绝连接、慢客户端、写失败留 info/warn |
+| `app/net/mjpegserver.cpp` | 23 处 `qDebug` 全部换成 `LOGD/LOGI/LOGW/LOGE`，并重新分级：连接/抓图类降到 debug，推流开始/断开、拒绝连接、慢客户端、写失败留 info/warn |
 | `app/smartcam.pro` | 加入 `logger.cpp` / `logger.h` |
 | `tests/logger_test.cpp` | 新增 36 条宿主单测（见下），`tests/run.sh` 串起 config_test + logger_test |
 

@@ -7,18 +7,22 @@ IMX6ULL 网关相机服务：V4L2 采集 MJPEG → HTTP 推流/抓图（`/stream
 
 ```
 In_gateway/
-├── app/                     # 源码（扁平，qmake 工程在 app/ 内，构建目录与它同级）
+├── app/                     # 源码根（qmake 工程在 app/ 内，`-I app`，include 带模块前缀）
 │   ├── smartcam.pro         #   两个构建分支：默认（含预览）/ CONFIG+=headless（不含 QtWidgets）
 │   ├── main.cpp             #   启动：读配置 → 建 QCoreApplication/QApplication → 起采集 + HTTP
-│   ├── mainwindow.{h,cpp}   #   全屏预览窗口（headless 构建不编译）
-│   ├── framesource.h        #   帧源抽象接口（frameReady / status）
-│   ├── v4l2framesource.{h,cpp}  # V4L2 采集线程：常驻重连（能力扫描 + 退避）、4 类掉线判定
-│   ├── v4l2devicepick.{h,cpp}   # 候选节点顺序 + QUERYCAP 能力判定（纯函数，可单测）
-│   ├── framestats.{h,cpp}       # FrameStats/Meter、退避表、统计行格式（纯逻辑，可单测）
-│   ├── mjpegserver.{h,cpp}      # HTTP：/stream、/snapshot
-│   ├── logger.{h,cpp}           # 日志：等级过滤 / UTC 毫秒 / 模块 / 文件轮转
-│   ├── gatewayconfig.{h,cpp}    # JSON 配置加载、校验、摘要
-│   ├── config/gateway.json      # 默认配置（板上部署到 /root/config/gateway.json）
+│   ├── camera/              # 相机采集模块
+│   │   ├── framesource.h    #     帧源抽象接口（frameReady / status）
+│   │   ├── v4l2framesource.{h,cpp}  # V4L2 采集线程：常驻重连（能力扫描 + 退避）、4 类掉线判定
+│   │   ├── v4l2devicepick.{h,cpp}   # 候选节点顺序 + QUERYCAP 能力判定（纯函数，可单测）
+│   │   └── framestats.{h,cpp}       # FrameStats/Meter、退避表、统计行格式（纯逻辑，可单测）
+│   ├── net/                 # 网络服务模块
+│   │   └── mjpegserver.{h,cpp}      # HTTP：/stream、/snapshot（2.5 起加 /health）
+│   ├── core/                # 基础设施（配置、日志）
+│   │   ├── logger.{h,cpp}           # 日志：等级过滤 / UTC 毫秒 / 模块 / 文件轮转
+│   │   └── gatewayconfig.{h,cpp}    # JSON 配置加载、校验、摘要
+│   ├── ui/                  # 预览界面（headless 构建不编译）
+│   │   └── mainwindow.{h,cpp}       # 全屏预览窗口
+│   ├── config/gateway.json  # 默认配置（板上部署到 /root/config/gateway.json）
 │   └── build/  build_headless/  # 构建产物（gitignore）
 ├── tests/                   # 宿主（x86-64）单测，直接 g++ + 宿主 QtCore，不交叉
 │   ├── run.sh               #   全跑：config / logger / framestats / v4l2devicepick
@@ -27,6 +31,10 @@ In_gateway/
 ├── scripts/gen_compile_commands.py  # 生成 compile_commands.json（clangd 用）
 └── compile_commands.json    # 新增/删除 .cpp 后重跑上面的脚本
 ```
+
+> 约定：新模块建 `app/<模块>/`，如 Phase 2 的 `io/`（GPIO/Modbus）、`recorder/`（存盘）。
+> include 一律写 `"<模块>/<文件>.h"`（同目录内可写 `"<文件>.h"`）；
+> 新增文件后同步 `smartcam.pro` 两个分支、`tests/run.sh`，再跑 `scripts/gen_compile_commands.py`。
 
 ## 构建（交叉编译，qmake 在 PATH 里）
 

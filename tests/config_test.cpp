@@ -1,6 +1,6 @@
 // 配置加载/校验逻辑的宿主（x86-64）单测：不交叉，直接 g++ 跑。
 // 用法：./tests/run.sh
-#include "gatewayconfig.h"
+#include "core/gatewayconfig.h"
 
 #include <QByteArray>
 #include <QDir>

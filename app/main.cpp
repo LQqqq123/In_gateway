@@ -2,12 +2,12 @@
 #include <QScopedPointer>
 #ifndef SMARTCAM_HEADLESS
 #include <QApplication>
-#include "mainwindow.h"
+#include "ui/mainwindow.h"
 #endif
-#include "v4l2framesource.h"
-#include "mjpegserver.h"
-#include "logger.h"
-#include "gatewayconfig.h"
+#include "camera/v4l2framesource.h"
+#include "net/mjpegserver.h"
+#include "core/logger.h"
+#include "core/gatewayconfig.h"
 
 #include <QDateTime>
 #include <QDir>

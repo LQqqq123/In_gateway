@@ -17,18 +17,18 @@ LDLIBS="$QT_LIB -lpthread -ldl"
 # 1) 配置加载/校验（示例配置 app/config/gateway.json 由宏注入路径）
 "$CXX" $CXXFLAGS \
     -DSMARTCAM_EXAMPLE_CONFIG="\"$PROJ/app/config/gateway.json\"" \
-    config_test.cpp "$PROJ/app/gatewayconfig.cpp" $LDLIBS \
+    config_test.cpp "$PROJ/app/core/gatewayconfig.cpp" $LDLIBS \
     -o config_test
 ./config_test
 
 # 2) Logger：等级过滤 / 行格式 / 多行 / 轮转
-"$CXX" $CXXFLAGS logger_test.cpp "$PROJ/app/logger.cpp" $LDLIBS -o logger_test
+"$CXX" $CXXFLAGS logger_test.cpp "$PROJ/app/core/logger.cpp" $LDLIBS -o logger_test
 ./logger_test
 
 # 3) FrameStats / 重连退避：fps 窗口 / 丢帧计数 / 无帧判定 / 重连计数 / 行格式
-"$CXX" $CXXFLAGS framestats_test.cpp "$PROJ/app/framestats.cpp" $LDLIBS -o framestats_test
+"$CXX" $CXXFLAGS framestats_test.cpp "$PROJ/app/camera/framestats.cpp" $LDLIBS -o framestats_test
 ./framestats_test
 
 # 4) 设备探测纯逻辑：候选节点顺序 + QUERYCAP 能力判定
-"$CXX" $CXXFLAGS v4l2devicepick_test.cpp "$PROJ/app/v4l2devicepick.cpp" $LDLIBS -o v4l2devicepick_test
+"$CXX" $CXXFLAGS v4l2devicepick_test.cpp "$PROJ/app/camera/v4l2devicepick.cpp" $LDLIBS -o v4l2devicepick_test
 ./v4l2devicepick_test

@@ -35,126 +35,6 @@
       "-DQT_NETWORK_LIB",
       "-DQT_CORE_LIB",
       "-std=c++11",
-      "/home/book/In_gateway/app/framestats.cpp"
-    ],
-    "file": "/home/book/In_gateway/app/framestats.cpp"
-  },
-  {
-    "directory": "/home/book/In_gateway/app/build",
-    "arguments": [
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/bin/arm-buildroot-linux-gnueabihf-g++",
-      "-c",
-      "-I/home/book/In_gateway/app",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtCore",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtGui",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtWidgets",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtNetwork",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0/arm-buildroot-linux-gnueabihf",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0/backward",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/lib/gcc/arm-buildroot-linux-gnueabihf/7.5.0/include",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/lib/gcc/arm-buildroot-linux-gnueabihf/7.5.0/include-fixed",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include",
-      "-DQT_NO_DEBUG",
-      "-DQT_WIDGETS_LIB",
-      "-DQT_GUI_LIB",
-      "-DQT_NETWORK_LIB",
-      "-DQT_CORE_LIB",
-      "-std=c++11",
-      "/home/book/In_gateway/app/gatewayconfig.cpp"
-    ],
-    "file": "/home/book/In_gateway/app/gatewayconfig.cpp"
-  },
-  {
-    "directory": "/home/book/In_gateway/app/build",
-    "arguments": [
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/bin/arm-buildroot-linux-gnueabihf-g++",
-      "-c",
-      "-I/home/book/In_gateway/app",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtCore",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtGui",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtWidgets",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtNetwork",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0/arm-buildroot-linux-gnueabihf",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0/backward",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/lib/gcc/arm-buildroot-linux-gnueabihf/7.5.0/include",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/lib/gcc/arm-buildroot-linux-gnueabihf/7.5.0/include-fixed",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include",
-      "-DQT_NO_DEBUG",
-      "-DQT_WIDGETS_LIB",
-      "-DQT_GUI_LIB",
-      "-DQT_NETWORK_LIB",
-      "-DQT_CORE_LIB",
-      "-std=c++11",
-      "/home/book/In_gateway/app/logger.cpp"
-    ],
-    "file": "/home/book/In_gateway/app/logger.cpp"
-  },
-  {
-    "directory": "/home/book/In_gateway/app/build",
-    "arguments": [
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/bin/arm-buildroot-linux-gnueabihf-g++",
-      "-c",
-      "-I/home/book/In_gateway/app",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtCore",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtGui",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtWidgets",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtNetwork",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0/arm-buildroot-linux-gnueabihf",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0/backward",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/lib/gcc/arm-buildroot-linux-gnueabihf/7.5.0/include",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/lib/gcc/arm-buildroot-linux-gnueabihf/7.5.0/include-fixed",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include",
-      "-DQT_NO_DEBUG",
-      "-DQT_WIDGETS_LIB",
-      "-DQT_GUI_LIB",
-      "-DQT_NETWORK_LIB",
-      "-DQT_CORE_LIB",
-      "-std=c++11",
       "/home/book/In_gateway/app/main.cpp"
     ],
     "file": "/home/book/In_gateway/app/main.cpp"
@@ -195,9 +75,9 @@
       "-DQT_NETWORK_LIB",
       "-DQT_CORE_LIB",
       "-std=c++11",
-      "/home/book/In_gateway/app/mainwindow.cpp"
+      "/home/book/In_gateway/app/camera/framestats.cpp"
     ],
-    "file": "/home/book/In_gateway/app/mainwindow.cpp"
+    "file": "/home/book/In_gateway/app/camera/framestats.cpp"
   },
   {
     "directory": "/home/book/In_gateway/app/build",
@@ -235,9 +115,9 @@
       "-DQT_NETWORK_LIB",
       "-DQT_CORE_LIB",
       "-std=c++11",
-      "/home/book/In_gateway/app/mjpegserver.cpp"
+      "/home/book/In_gateway/app/camera/v4l2devicepick.cpp"
     ],
-    "file": "/home/book/In_gateway/app/mjpegserver.cpp"
+    "file": "/home/book/In_gateway/app/camera/v4l2devicepick.cpp"
   },
   {
     "directory": "/home/book/In_gateway/app/build",
@@ -275,9 +155,9 @@
       "-DQT_NETWORK_LIB",
       "-DQT_CORE_LIB",
       "-std=c++11",
-      "/home/book/In_gateway/app/v4l2devicepick.cpp"
+      "/home/book/In_gateway/app/camera/v4l2framesource.cpp"
     ],
-    "file": "/home/book/In_gateway/app/v4l2devicepick.cpp"
+    "file": "/home/book/In_gateway/app/camera/v4l2framesource.cpp"
   },
   {
     "directory": "/home/book/In_gateway/app/build",
@@ -315,9 +195,9 @@
       "-DQT_NETWORK_LIB",
       "-DQT_CORE_LIB",
       "-std=c++11",
-      "/home/book/In_gateway/app/v4l2framesource.cpp"
+      "/home/book/In_gateway/app/core/gatewayconfig.cpp"
     ],
-    "file": "/home/book/In_gateway/app/v4l2framesource.cpp"
+    "file": "/home/book/In_gateway/app/core/gatewayconfig.cpp"
   },
   {
     "directory": "/home/book/In_gateway/app/build",
@@ -355,9 +235,9 @@
       "-DQT_NETWORK_LIB",
       "-DQT_CORE_LIB",
       "-std=c++11",
-      "/home/book/In_gateway/app/build_headless/moc_framesource.cpp"
+      "/home/book/In_gateway/app/core/logger.cpp"
     ],
-    "file": "/home/book/In_gateway/app/build_headless/moc_framesource.cpp"
+    "file": "/home/book/In_gateway/app/core/logger.cpp"
   },
   {
     "directory": "/home/book/In_gateway/app/build",
@@ -395,9 +275,9 @@
       "-DQT_NETWORK_LIB",
       "-DQT_CORE_LIB",
       "-std=c++11",
-      "/home/book/In_gateway/app/build_headless/moc_mjpegserver.cpp"
+      "/home/book/In_gateway/app/net/mjpegserver.cpp"
     ],
-    "file": "/home/book/In_gateway/app/build_headless/moc_mjpegserver.cpp"
+    "file": "/home/book/In_gateway/app/net/mjpegserver.cpp"
   },
   {
     "directory": "/home/book/In_gateway/app/build",
@@ -435,51 +315,9 @@
       "-DQT_NETWORK_LIB",
       "-DQT_CORE_LIB",
       "-std=c++11",
-      "/home/book/In_gateway/app/build_headless/moc_v4l2framesource.cpp"
+      "/home/book/In_gateway/app/ui/mainwindow.cpp"
     ],
-    "file": "/home/book/In_gateway/app/build_headless/moc_v4l2framesource.cpp"
-  },
-  {
-    "directory": "/home/book/In_gateway/app/build",
-    "arguments": [
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/bin/arm-buildroot-linux-gnueabihf-g++",
-      "-c",
-      "-I/home/book/In_gateway/app",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtCore",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtGui",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtWidgets",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/sysroot/usr/include/qt5/QtNetwork",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0/arm-buildroot-linux-gnueabihf",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include/c++/7.5.0/backward",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/lib/gcc/arm-buildroot-linux-gnueabihf/7.5.0/include",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/lib/gcc/arm-buildroot-linux-gnueabihf/7.5.0/include-fixed",
-      "-isystem",
-      "/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/arm-buildroot-linux-gnueabihf/include",
-      "-DQT_NO_DEBUG",
-      "-DQT_WIDGETS_LIB",
-      "-DQT_GUI_LIB",
-      "-DQT_NETWORK_LIB",
-      "-DQT_CORE_LIB",
-      "-std=c++11",
-      "-x",
-      "c++-header",
-      "/home/book/In_gateway/app/framesource.h"
-    ],
-    "file": "/home/book/In_gateway/app/framesource.h"
+    "file": "/home/book/In_gateway/app/ui/mainwindow.cpp"
   },
   {
     "directory": "/home/book/In_gateway/app/build",
@@ -519,8 +357,8 @@
       "-std=c++11",
       "-x",
       "c++-header",
-      "/home/book/In_gateway/app/build_headless/moc_predefs.h"
+      "/home/book/In_gateway/app/camera/framesource.h"
     ],
-    "file": "/home/book/In_gateway/app/build_headless/moc_predefs.h"
+    "file": "/home/book/In_gateway/app/camera/framesource.h"
   }
 ]

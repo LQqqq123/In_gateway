@@ -1,7 +1,7 @@
 // 设备探测纯逻辑宿主单测：候选节点顺序 + QUERYCAP 能力判定。
 // 真正的 ioctl 探测（S_FMT/G_FMT 回读 MJPG）在板子上才跑得到，见 docs/phase1_reconnect_stats.md。
 // 用法：./tests/run.sh
-#include "v4l2devicepick.h"
+#include "camera/v4l2devicepick.h"
 
 #include <linux/videodev2.h>
 

@@ -8,37 +8,37 @@ contains(CONFIG, headless) {
     QT += network
     DEFINES += SMARTCAM_HEADLESS
     SOURCES += main.cpp \
-               v4l2framesource.cpp \
-               v4l2devicepick.cpp \
-               framestats.cpp \
-               mjpegserver.cpp \
-               logger.cpp \
-               gatewayconfig.cpp
-    HEADERS += framesource.h \
-               v4l2framesource.h \
-               v4l2devicepick.h \
-               framestats.h \
-               mjpegserver.h \
-               logger.h \
-               gatewayconfig.h
+               camera/v4l2framesource.cpp \
+               camera/v4l2devicepick.cpp \
+               camera/framestats.cpp \
+               net/mjpegserver.cpp \
+               core/logger.cpp \
+               core/gatewayconfig.cpp
+    HEADERS += camera/framesource.h \
+               camera/v4l2framesource.h \
+               camera/v4l2devicepick.h \
+               camera/framestats.h \
+               net/mjpegserver.h \
+               core/logger.h \
+               core/gatewayconfig.h
 } else {
     QT += widgets network
     SOURCES += main.cpp \
-               mainwindow.cpp \
-               v4l2framesource.cpp \
-               v4l2devicepick.cpp \
-               framestats.cpp \
-               mjpegserver.cpp \
-               logger.cpp \
-               gatewayconfig.cpp
-    HEADERS += mainwindow.h \
-               framesource.h \
-               v4l2framesource.h \
-               v4l2devicepick.h \
-               framestats.h \
-               mjpegserver.h \
-               logger.h \
-               gatewayconfig.h
+               ui/mainwindow.cpp \
+               camera/v4l2framesource.cpp \
+               camera/v4l2devicepick.cpp \
+               camera/framestats.cpp \
+               net/mjpegserver.cpp \
+               core/logger.cpp \
+               core/gatewayconfig.cpp
+    HEADERS += ui/mainwindow.h \
+               camera/framesource.h \
+               camera/v4l2framesource.h \
+               camera/v4l2devicepick.h \
+               camera/framestats.h \
+               net/mjpegserver.h \
+               core/logger.h \
+               core/gatewayconfig.h
 }
 
 CONFIG += c++11
