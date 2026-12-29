@@ -12,6 +12,7 @@ contains(CONFIG, headless) {
                camera/v4l2devicepick.cpp \
                camera/framestats.cpp \
                net/mjpegserver.cpp \
+               net/healthjson.cpp \
                core/logger.cpp \
                core/gatewayconfig.cpp
     HEADERS += camera/framesource.h \
@@ -19,6 +20,7 @@ contains(CONFIG, headless) {
                camera/v4l2devicepick.h \
                camera/framestats.h \
                net/mjpegserver.h \
+               net/healthjson.h \
                core/logger.h \
                core/gatewayconfig.h
 } else {
@@ -29,6 +31,7 @@ contains(CONFIG, headless) {
                camera/v4l2devicepick.cpp \
                camera/framestats.cpp \
                net/mjpegserver.cpp \
+               net/healthjson.cpp \
                core/logger.cpp \
                core/gatewayconfig.cpp
     HEADERS += ui/mainwindow.h \
@@ -37,6 +40,7 @@ contains(CONFIG, headless) {
                camera/v4l2devicepick.h \
                camera/framestats.h \
                net/mjpegserver.h \
+               net/healthjson.h \
                core/logger.h \
                core/gatewayconfig.h
 }

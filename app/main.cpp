@@ -6,6 +6,7 @@
 #endif
 #include "camera/v4l2framesource.h"
 #include "net/mjpegserver.h"
+#include "net/healthjson.h"
 #include "core/logger.h"
 #include "core/gatewayconfig.h"
 
@@ -100,6 +101,9 @@ int main(int argc, char *argv[])
         }
     }
 
+    // /health 里的 uptime 基准尽早取（配置加载/建对象的时间也算进去）
+    const qint64 bootMs = monotonicMs();
+
     // 注意：这里还没有 QCoreApplication/QApplication。先读参数和配置，
     // 才知道该建 QCoreApplication（headless，不需要 DISPLAY/字体）还是 QApplication（预览窗口）。
     QStringList args;
@@ -192,6 +196,24 @@ int main(int argc, char *argv[])
                             config.camera.statsIntervalSec * 1000);
     MjpegServer server;
 
+    // ---- /health 的数据来源：只做只读快照 ----
+    // /health 在事件循环里（主线程）处理，source.lastStats() 也由主线程槽更新，
+    // 所以这里直接读取即可，不需要加锁；每次请求构造一次 ~1KB JSON，不占每帧路径开销。
+    server.setHealthProvider([&source, &server, &config, configPath, configError, bootMs]() {
+        HealthInfo h;
+        h.gatewayId = config.gateway.id;
+        h.configPath = configPath;
+        h.configError = configError;
+        h.uptimeMs = monotonicMs() - bootMs;
+        h.timeValid = Logger::systemTimeValid();
+        if (h.timeValid)
+            h.timeUtc = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
+        h.camera = source.lastStats();
+        h.httpClients = server.streamingClients();
+        h.httpMaxClients = server.maxClients();
+        return h;
+    });
+
     // headless 下没有状态栏，状态串改由日志兜底（以前只进预览窗口的 QLabel，现场等于静默）
     auto reportStatus = [&](const QString &msg) {
 #ifdef SMARTCAM_HEADLESS
@@ -209,8 +231,12 @@ int main(int argc, char *argv[])
     QObject::connect(&source, &FrameSource::status, &logCameraStatus);
     // 帧统计每秒一行 info（camera.statsIntervalSec 可调，0 = 关）：
     // 现场没有预览窗口，fps/丢帧/无帧/重连次数只能从日志和 /health 看出来
-    QObject::connect(&source, &V4l2FrameSource::statsUpdated, [](const FrameStats &s) {
+    QObject::connect(&source, &V4l2FrameSource::statsUpdated, [&server](const FrameStats &s) {
         LOGI("camera", formatFrameStats(s));
+        // 掉线期间缓存帧作废：/snapshot 返回 503，而不是一直发掉线前的旧图
+        // （/health 同时报 camera-reconnecting，两个接口口径一致）
+        if (s.state != QLatin1String("streaming"))
+            server.clearLatestFrame();
     });
 #ifndef SMARTCAM_HEADLESS
     if (win) {

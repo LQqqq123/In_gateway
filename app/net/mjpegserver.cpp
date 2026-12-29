@@ -3,8 +3,7 @@
 #include <QHostAddress>
 #include <QAbstractSocket>
 
-// 单核 A7 + 有限内存（128MB）：限制并发连接总数，含“已连上但还没发完请求”的连接
-static const int kMaxClients = 8;
+// 连接数上限 kMaxClients 已在 mjpegserver.h 的类内定义（/health 要把它报出去）
 
 MjpegServer::MjpegServer(QObject *parent) : QObject(parent)
 {
@@ -161,6 +160,31 @@ void MjpegServer::onReadyRead()
             s->write(m_latestJpeg);
         }
 
+        s->flush();
+        m_reqBuf.remove(s);
+        s->disconnectFromHost();
+    } else if (path == "/health") {
+        // 现场排查接口：能拿到 200 就说明主循环还活着（采集线程卡死/掉线由 JSON 里的 ok/reasons 反映）。
+        // 轮询可能很勤，这里只打 debug：默认 info 等级不能因为一次探活就写一行 SD 日志。
+        LOGD("HTTP", QString("health request from %1:%2")
+                         .arg(s->peerAddress().toString()).arg(s->peerPort()));
+
+        QByteArray body;
+        if (m_healthProvider) {
+            body = buildHealthJson(m_healthProvider());
+        } else {
+            // 没注入 provider（理论上只有接线漏了）也要给出可读正文，不 404
+            body = QByteArrayLiteral("{\"ok\":false,\"reasons\":[\"no-health-provider\"]}");
+            LOGW("HTTP", "health requested but no provider set");
+        }
+
+        // 状态码恒为 200，健康与否看正文 ok/reasons（curl -s 拿得到正文；curl -f 不会报错）
+        s->write("HTTP/1.1 200 OK\r\n"
+                 "Content-Type: application/json\r\n"
+                 "Cache-Control: no-store\r\n"
+                 "Content-Length: " + QByteArray::number(body.size()) + "\r\n"
+                 "Connection: close\r\n\r\n");
+        s->write(body);
         s->flush();
         m_reqBuf.remove(s);
         s->disconnectFromHost();

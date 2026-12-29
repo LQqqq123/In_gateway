@@ -1,5 +1,5 @@
 #!/bin/sh
-# 宿主（x86-64）单测：配置加载/校验 + Logger + FrameStats/退避 + 设备探测纯逻辑。
+# 宿主（x86-64）单测：配置加载/校验 + Logger + FrameStats/退避 + 设备探测纯逻辑 + /health 正文。
 # 不交叉编译，直接用宿主 g++ + 宿主 QtCore。
 # 用法：./tests/run.sh      （可覆盖：CXX=g++ QT_INC=... QT_LIB=... ./tests/run.sh）
 set -e
@@ -32,3 +32,7 @@ LDLIBS="$QT_LIB -lpthread -ldl"
 # 4) 设备探测纯逻辑：候选节点顺序 + QUERYCAP 能力判定
 "$CXX" $CXXFLAGS v4l2devicepick_test.cpp "$PROJ/app/camera/v4l2devicepick.cpp" $LDLIBS -o v4l2devicepick_test
 ./v4l2devicepick_test
+
+# 5) /health 正文：ok/reasons 判定、边界值、时间字段、大数、JSON 转义
+"$CXX" $CXXFLAGS healthjson_test.cpp "$PROJ/app/net/healthjson.cpp" $LDLIBS -o healthjson_test
+./healthjson_test

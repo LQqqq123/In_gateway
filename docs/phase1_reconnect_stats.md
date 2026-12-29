@@ -152,9 +152,29 @@ ALL PASSED (28 passed, 0 failed)     # v4l2devicepick（新）
 交叉编译（均 0 warning）：
 `app/build/smartcam` 141220B（GUI）；`app/build_headless/smartcam` 120584B（headless，`Makefile` 无 `Qt5Widgets`）。
 
-## 9. 板端验收步骤（待接上 USB / adb 后执行）
+## 9. 板端验收（2026-12-29 已执行）
 
-> 本轮改代码时板上 `adb devices` 为空，**A7 板端实测尚未做**；下面命令按 stage0 第 9 节的部署路径写好，接上板子即可照跑。
+> 与 2.5 `/health` 一起验收，完整记录（含 `/health` 原文、坏配置、探活日志、top/free）见 `docs/phase1_health.md` §7.1；
+> 本节只记 2.4 相关的重连/退避证据。二进制：`app/build_headless/smartcam` 131532 B md5 `5f3a8ce5f4585beb1b7ab3dcd157a3ae`，
+> 相机 `C270 HD WEBCAM`（usb 设备 `1-1.4`，`/dev/video1`），日志 `/var/log/smartcam.log`（`/var/log -> ../tmp`）。
+
+### 9.1 验收记录
+
+| 项 | 实测 |
+|---|---|
+| 正常推流 | `stats: state=streaming fps=30.0 in=25 out=25 drop=0 last=64KB age=1ms dev=/dev/video1 reconnects=0 attempt=0` 每秒一行；`/snapshot` 200 |
+| 运行中 `unbind 1-1.4` | `WARN [camera] camera device error or hangup; retry in 1s (attempt 1 failed)` → `WARN [camera] open /dev/video1 failed: No such file or directory; scan /dev/video0..9: no usable MJPG capture device; retry in 2s (attempt 2 failed)` → `retry in 5s (attempt 3 failed)` → `retry in 10s (attempt 4 failed)`；期间每秒 `stats: state=reconnecting fps=0.0 ... reconnects=0 attempt=N` |
+| 掉线期间接口 | `/health` `ok:false` `reasons:["camera-reconnecting"]`；`/snapshot` `503 0`（`WARN [HTTP] snapshot requested but no frame yet, 503`）；进程没重启（pid 376 不变）、`uptimeSec` 继续涨、`/health` 仍 200 |
+| `bind 1-1.4` 插回 | `INFO [camera] reconnected /dev/video1 1280x720 MJPG (attempt 3)`（另一次 attempt 4）；随后 `stats: state=streaming fps=30.0 ... reconnects=1 attempt=0`；`/health` `ok:true reconnects:1 attempt:0`；`/snapshot` `200 68530` |
+| 资源 | 30fps/1280x720 下 `%CPU 8%`、VSZ 63212、free 317060K、loadavg 0.79；退避期间无空转（每秒只有 stats 一行） |
+
+三点说明：
+
+- 退避最长 10~20s，所以插回相机后要等 ~25s 才看到 `reconnected`（本轮实测 unbind→bind 全程约 18s 恢复）。
+- 掉线中 `/snapshot` 返回 503 需要 `clearLatestFrame()`：本轮首测是 200 + 旧图，已修（详见 `docs/phase1_health.md` §7.1 第 6 条）。
+- 本轮实测的板端出帧是 **30fps**（C270 默认），`camera.fps=15` 不限制 UVC 帧率。
+
+### 9.2 复跑命令（修正版）
 
 ```sh
 # 0) 绝对路径 push（adb shell 的 cwd 不可靠）
@@ -162,42 +182,50 @@ adb push /home/book/In_gateway/app/build_headless/smartcam /root/smartcam-headle
 adb push /home/book/In_gateway/app/config/gateway.json        /root/config/gateway.json
 adb shell 'chmod +x /root/smartcam-headless; md5sum /root/smartcam-headless /root/config/gateway.json'
 
-# 1) 重启服务（板上没有 pkill）
-adb shell 'kill $(pidof smartcam) 2>/dev/null; sleep 1; nohup /root/smartcam-headless --headless \
-            --config /root/config/gateway.json >/root/smartcam.out 2>&1 &'
+# 1) 重启服务（板上没有 pkill；进程名 = 二进制文件名；后台进程要 setsid 才不会被 adb 会话回收）
+adb shell 'kill $(pidof smartcam-headless) 2>/dev/null; sleep 1; \
+            setsid /root/smartcam-headless --headless --config /root/config/gateway.json \
+            >/root/smartcam.out 2>&1 </dev/null & sleep 4; pidof smartcam-headless'
 
-# 2) 有相机：/snapshot 200 + 日志每秒一行 stats
-adb shell 'sleep 3; curl -s -o /dev/null -w "%{http_code} %{size_download}\n" http://127.0.0.1:8080/snapshot;
-           tail -n 8 /var/log/smartcam/smartcam.log; grep -E "state=streaming" /var/log/smartcam/smartcam.log | tail -3'
+# 2) 有相机：/snapshot 200 + 日志每秒一行 stats（日志文件是 /var/log/smartcam.log）
+adb shell 'curl -s -o /dev/null -w "%{http_code} %{size_download}\n" http://127.0.0.1:8080/snapshot;
+           tail -n 8 /var/log/smartcam.log; grep -E "state=streaming" /var/log/smartcam.log | tail -3'
 
-# 3) 运行中拔掉相机（或用 unbind 模拟，先确认设备名）
-adb shell 'ls /sys/bus/usb/drivers/usb/; echo -n "1-1.3:1.0" > /sys/bus/usb/drivers/usb/unbind'
-adb shell 'sleep 1; curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/snapshot;   # 期望 503
-           tail -n 6 /var/log/smartcam/smartcam.log | grep -E "stats:|retry in|hangup|failed"
-           pidof smartcam'                                                                    # 进程还活着
-#    期望：state=reconnecting fps=0 → "...; retry in 1s (attempt 1 failed)" → 2s/5s/10s… 退避
+# 3) 运行中拔掉相机（设备名见 ls /sys/bus/usb/drivers/usb/，本板是 1-1.4）
+adb shell 'ls /sys/bus/usb/drivers/usb/; echo -n "1-1.4" > /sys/bus/usb/drivers/usb/unbind'
+adb shell 'sleep 2; curl -s -o /dev/null -w "snapshot: %{http_code} %{size_download}\n" http://127.0.0.1:8080/snapshot;   # 期望 503 0
+           tail -n 8 /var/log/smartcam.log | grep -E "stats:|retry in|hangup|failed"
+           curl -s http://127.0.0.1:8080/health; echo; pidof smartcam-headless'                        # 进程还活着
+#    实测：state=reconnecting fps=0.0 ... attempt=1 → "retry in 1s (attempt 1 failed)" → 2s/5s/10s 退避；
+#          /health ok:false reasons:["camera-reconnecting"]；snapshot 503 0；pid 不变
 
-# 4) 插回相机
-adb shell 'echo -n "1-1.3:1.0" > /sys/bus/usb/drivers/usb/bind; sleep 4; curl -s -o /dev/null -w "%{http_code}\n" \
-           http://127.0.0.1:8080/snapshot; tail -n 8 /var/log/smartcam/smartcam.log | grep -E "reconnected|stats:"'
-#    期望：reconnected /dev/videoX 1280x720 MJPG (attempt N) → state=streaming 且 reconnects=1
+# 4) 插回相机（退避最长 10~20s，等 25s）
+adb shell 'echo -n "1-1.4" > /sys/bus/usb/drivers/usb/bind; sleep 25; \
+           curl -s -o /dev/null -w "snapshot: %{http_code} %{size_download}\n" http://127.0.0.1:8080/snapshot; \
+           grep -E "reconnected|retry in" /root/smartcam.out | tail -5; \
+           curl -s http://127.0.0.1:8080/health | grep -o "\"reconnects\":[0-9]*"'
+#    实测：reconnected /dev/video1 1280x720 MJPG (attempt 3) → state=streaming 30fps 且 reconnects=1；snapshot 200 68530
 
-# 5) 全程无相机启动（拔掉相机再起进程）
-adb shell 'kill $(pidof smartcam); sleep 1; nohup /root/smartcam-headless --headless --config /root/config/gateway.json \
-           >/root/smartcam.out 2>&1 & sleep 5; tail -n 10 /var/log/smartcam/smartcam.log;
-           curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/snapshot; pidof smartcam'
-#    期望：进程正常、8080 仍在监听（/snapshot 503）、日志只有退避状态串，CPU 不空转（top -b -n1 看 %CPU < 5%）
+# 5) 全程无相机启动（先 unbind 再起进程）
+adb shell 'echo -n "1-1.4" > /sys/bus/usb/drivers/usb/unbind; kill $(pidof smartcam-headless); sleep 1; \
+           setsid /root/smartcam-headless --headless --config /root/config/gateway.json \
+           >/root/smartcam.out 2>&1 </dev/null & sleep 5; tail -n 10 /var/log/smartcam.log;
+           curl -s -o /dev/null -w "snapshot: %{http_code}\n" http://127.0.0.1:8080/snapshot; pidof smartcam-headless'
+#    期望：进程正常、8080 仍在监听（/snapshot 503）、日志只有退避状态串，CPU 不空转
+#    恢复：echo -n "1-1.4" > /sys/bus/usb/drivers/usb/bind
 
-# 6) 3 分钟基线
+# 6) 资源基线
 adb shell 'top -b -n1 | head -12; free'
 ```
 
-验收记录（`date`、md5、日志片段、top 数据）确认后回填到本节。
+验收结论：2.4 的重连/退避/重连计数在板上验证通过（记录见 §9.1）。
 
 ## 10. 本次未做 / 后续
 
-- 2.5 `/health`：`MjpegServer::setHealthProvider` + 纯函数 `buildHealthJson`，把 `FrameStats`（`V4l2FrameSource::lastStats()`）暴露出去。
+- 板端 2.4 验收：已完成（§9.1）。
+- 2.5 `/health`：已完成并板端验收，见 `docs/phase1_health.md`（`MjpegServer::setHealthProvider` + 纯函数 `buildHealthJson` + 掉线清缓存帧 `clearLatestFrame`）。
 - `qInstallMessageHandler` 统一 Qt 自身告警到 `Logger`。
 - 24h 长跑基线、`FrameRing` 决策（当前 4 个 mmap buffer，丢帧只依赖 `m_framePending`）。
+- `camera.fps=15` 未限制 UVC 帧率（C270 实出 30fps），限帧留作后续。
 - Phase 2 前置摸底（NTP/网络、GPIO `echo 32 > /sys/class/gpio/export`）仍待补。
 

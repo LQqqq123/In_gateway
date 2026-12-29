@@ -79,7 +79,7 @@ adb push /home/book/In_gateway/app/build_headless/smartcam /root/smartcam-headle
 adb shell 'mkdir -p /root/config'
 adb push /home/book/In_gateway/app/config/gateway.json     /root/config/gateway.json
 adb shell 'chmod 755 /root/smartcam.new /root/smartcam-headless'
-adb shell 'kill $(pidof smartcam)'   # 板上没有 pkill；不先杀旧的，8080 被占会 listen failed
+adb shell 'kill $(pidof smartcam-headless)'   # 板上没有 pkill；进程名 = 二进制文件名（不是 smartcam）；不先杀旧的，8080 被占会 listen failed
 adb shell 'mv /root/smartcam.new /root/smartcam'
 ```
 

@@ -38,6 +38,7 @@ tests/config_test
 tests/logger_test
 tests/framestats_test
 tests/v4l2devicepick_test
+tests/healthjson_test
 
 # Python 编译缓存
 *.pyc
