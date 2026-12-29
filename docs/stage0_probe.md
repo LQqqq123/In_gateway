@@ -148,6 +148,15 @@ Thu Jan  1 00:01:24 1970  0.000000 seconds
     并且**不要**用当前时间去判断 `retentionDays` 清理（否则刚写的记录会被当成 1970 年的旧数据删掉）。
   - `eventId` 用 `bootId 前 6 位 + 单调序号`，时间只作为附加字段，没对时也不会重号。
 - 已经可以用的：`cat /proc/sys/kernel/random/boot_id` → `30bc9264-30c3-4198-b057-8cb70167219c`。
+- **12-29 排查结论：不是 ntpd 配置问题，是板上根本没网**：
+  - `ip addr`：`eth0`/`eth1`/`wlan0`/`wlan1` 全是 `NO-CARRIER`（没插网线、没连 wifi）；
+    `/proc/net/route` 只有 `lo`，没有默认网关，`/etc/resolv.conf` 为空。
+  - `ps` 显示 `/usr/sbin/ntpd -g` 确实在跑（S49ntp 启动，读 `/etc/ntp.conf` = `pool.ntp.org` ×4），
+    但没有外网路径、DNS 也解不了，永远同步不上。
+  - `hwclock -r` 读到 0；dmesg 有 `snvs_rtc ... setting system clock to 1970-01-01 00:00:00 UTC (0)`
+    → SNVS RTC 没电池 / 没写过，断电即丢。
+  - 结论：现状下无法对时。要么接网线 / 配 wifi 让 ntpd 工作，要么人工 `date -s`（掉电即失）；
+    代码侧继续按 `timeValid=false` 兜底（日志 `[TIME?]`、`/health` 的 `timeValid`/`time`；长跑采样用 `/proc/uptime`）。
 
 ## 7. 还缺的输出（下次补，共 2 条）
 
@@ -170,7 +179,7 @@ echo 32 > /sys/class/gpio/unexport
 | GPIO 可用性与编号规则 | ✅ 完成（sysfs 可用；chip1 空闲，待试导出） |
 | 串口 / 看门狗设备 | ✅ 完成（`/dev/ttymxc2`、`/dev/watchdog`；看门狗无 sysfs，走 ioctl） |
 | 存储余量 | ✅ 完成（rootfs 剩 341MB → maxSpoolBytes 已降为 128MB） |
-| 时间/NTP | ⏳ 有 `ntpd`/`ntpdate`/`S49ntp` 但没生效，待排查 |
+| 时间/NTP | ✅ 排查完成（12-29）：板子没网（全 NIC `NO-CARRIER`、无默认路由）+ RTC 无电池读 0，`ntpd` 在跑也无从同步；代码侧靠 `timeValid=false`/`[TIME?]` 兜底 |
 
 ## 9. 板端部署环境（12-25 实测，adb）
 

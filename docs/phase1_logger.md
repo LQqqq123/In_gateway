@@ -49,11 +49,30 @@
 
 前端每秒抓一次 `/snapshot` 时，默认 info 级别只会在 console 里产生 0 行日志，不会往 SD 卡写。
 
-## 单测（`tests/logger_test.cpp`，36 条）
+## Qt 自身告警接入（12-29 补）
+
+`Logger::installQtMessageHandler()`（`app/core/logger.{h,cpp}`）用 `qInstallMessageHandler` 把 Qt 自己的
+`qDebug/qInfo/qWarning/qCritical/qFatal` 接到 Logger，模块名统一 `qt`：
+
+| Qt | Logger | 说明 |
+|---|---|---|
+| `QtDebugMsg` | `Debug` | 默认 info 过滤掉（Qt 内部每帧/每请求的调试信息不刷日志） |
+| `QtInfoMsg` | `Info` | |
+| `QtWarningMsg` | `Warn` | 如 `setFileName: File is already opened`、`QObject::connect` 失败 |
+| `QtCriticalMsg` / `QtFatalMsg` | `Error` | fatal 记完返回后 Qt 仍会 abort |
+
+- `main.cpp` 在 `Logger::instance().configure(config)` 之后、建 `QCoreApplication/QApplication` **之前**装好，
+  Qt 初始化阶段的告警也能进同一个文件/轮转，带统一时间戳。
+- 非 `default` 的 category 拼在消息前：`[qt.network] ...`，一眼看出是哪个 Qt 模块。
+- 有 `thread_local` 递归保护（handler 里再触发 Qt 日志就丢弃这一条）。
+- 仍受 `logging.level` 过滤：`Off` 时一条 Qt 消息都不写。
+
+## 单测（`tests/logger_test.cpp`，45 条）
 
 等级名解析（含大小写/未知值）、info 过滤 debug、行格式正则（UTC 毫秒 + 等级 + 模块）、
 `[TIME?]` 标记与 `systemTimeValid()` 一致、多行消息前缀不重复、轮转生成 `.1/.2` 且不超 `rotateCount`、
-`rotateCount=0` 清空重写、`file` 为空不建文件、重复 `configure` 是追加写、`Off` 全关、日志目录自动创建、`fileSize()` 与实际一致。
+`rotateCount=0` 清空重写、`file` 为空不建文件、重复 `configure` 是追加写、`Off` 全关、日志目录自动创建、`fileSize()` 与实际一致、
+Qt 消息四个等级都进 `[qt]` 行、默认 info 过滤 `qDebug`、`debug` 等级下 `qDebug` 落地、`Off` 时 Qt 消息不写。
 
 > 这套单测抓到了两个真 bug：① `rotateLocked()` 没先 `close()` 旧 `QFile`，导致 rename 之后还在写旧 inode
 > （Qt 还会报 `setFileName: File is already opened`）；② 原来是「写满再轮转」，让刚写进去的最新日志落到 `.1` 里。
@@ -64,4 +83,4 @@
 - 2.2 真正 headless：去掉 `QApplication` / widget 依赖（现在仍建 `QApplication` 和 `MainWindow`）。
 - 2.4 相机掉线重连 + `FrameStats`（1s 一条的帧统计，用 `LOGI` 输出，别用 debug 否则看不到）。
 - 2.5 `/health` 接口。
-- 把 Qt 自身的消息（`qWarning` 之类）接到 Logger：目前 Qt 内部警告仍直接进 stderr，不进日志文件。
+- ~~把 Qt 自身的消息（`qWarning` 之类）接到 Logger~~ → 已完成（见上「Qt 自身告警接入」）。

@@ -193,6 +193,41 @@ int main()
         check(QFile::exists(f), "日志目录自动创建并写入");
     }
 
+    // 10. Qt 自身告警接入 Logger（qInstallMessageHandler）
+    {
+        const QString f = dir + "/qt.log";
+        Logger::instance().configure(Logger::Info, f, 1024 * 1024, 3);
+        Logger::installQtMessageHandler();
+        qDebug("qt-debug-filtered");
+        qInfo("qt-info-line");
+        qWarning("qt-warn %d", 7);
+        qCritical("qt-critical-line");
+        Logger::instance().flush();
+
+        const QByteArray c = readAll(f);
+        check(c.contains("[INFO ] [qt] qt-info-line"), "Qt qInfo -> [qt] INFO 行");
+        check(!c.contains("qt-debug-filtered"), "Qt qDebug 被 info 等级过滤");
+        check(c.contains("[WARN ] [qt] qt-warn 7"), "Qt qWarning -> [qt] WARN 行");
+        check(c.contains("[ERROR] [qt] qt-critical-line"), "Qt qCritical -> [qt] ERROR 行");
+        check(c.count("[qt] ") == 3, "只有 3 条 Qt 消息进日志");
+
+        // debug 等级下 qDebug 也会落地
+        Logger::instance().configure(Logger::Debug, f, 1024 * 1024, 3);
+        qDebug("qt-debug-visible");
+        Logger::instance().flush();
+        check(readAll(f).contains("[DEBUG] [qt] qt-debug-visible"), "debug 等级下 qDebug 也记录");
+
+        // Off：任何 Qt 消息都不写
+        const qint64 before = QFileInfo(f).size();
+        Logger::instance().configure(Logger::Off, f, 1024 * 1024, 3);
+        qWarning("qt-warn-off");
+        Logger::instance().flush();
+        check(QFileInfo(f).size() == before, "Off 时 Qt 消息不写");
+
+        // 卸载 handler，别影响后面的进程输出
+        qInstallMessageHandler(nullptr);
+    }
+
     Logger::instance().close();
 
     std::printf("%s (%d passed, %d failed)\n",

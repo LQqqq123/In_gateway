@@ -56,6 +56,12 @@ public:
     // 板子 RTC 没电且 NTP 没起来时系统时间是 1970：年份 < 2020 视为无效
     static bool systemTimeValid();
 
+    // 把 Qt 自己的 qDebug/qInfo/qWarning/qCritical/qFatal 接到 Logger（模块名 "qt"），
+    // 让 headless 现场 Qt 告警也进同一个日志文件/轮转、带统一时间戳；在建
+    // QCoreApplication/QApplication 之前调用。仍受 logging.level 过滤（Off 时不写），
+    // 非默认 category 的告警把 category 拼在消息前，便于区分 Qt 模块。
+    static void installQtMessageHandler();
+
     void flush();
     void close();
 

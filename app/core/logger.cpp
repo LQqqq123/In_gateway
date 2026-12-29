@@ -188,6 +188,46 @@ bool Logger::systemTimeValid()
     return QDateTime::currentDateTimeUtc().date().year() >= 2020;
 }
 
+namespace {
+
+// 递归保护：handler 里如果又触发了 Qt 的日志（不太可能，但 write() 里用了 QString/QDateTime），
+// 直接丢弃这一条，避免无限递归把栈打爆。
+thread_local bool t_inQtHandler = false;
+
+void qtMessageHandler(QtMsgType type, const QMessageLogContext &ctx, const QString &msg)
+{
+    if (t_inQtHandler)
+        return;
+    t_inQtHandler = true;
+
+    Logger::Level lvl = Logger::Info;
+    switch (type) {
+    case QtDebugMsg:    lvl = Logger::Debug; break;
+    case QtInfoMsg:     lvl = Logger::Info;  break;
+    case QtWarningMsg:  lvl = Logger::Warn;  break;
+    case QtCriticalMsg: lvl = Logger::Error; break;
+    case QtFatalMsg:    lvl = Logger::Error; break;   // 记完返回后 Qt 自己 abort
+    }
+
+    // 仍按 logging.level 过滤：默认 info 时 qDebug 不落地（轮询/每帧路径上 Qt 内部调试信息不刷日志）
+    if (Logger::instance().enabled(lvl)) {
+        QString text = msg;
+        // 非 default 的 category（如 qt.network、qt.qpa.*）拼在前面，排查时一眼看出是哪个 Qt 模块
+        if (ctx.category && qstrcmp(ctx.category, "default") != 0)
+            text = QStringLiteral("[%1] %2").arg(QString::fromLatin1(ctx.category), text);
+        Logger::instance().write(lvl, "qt", text);
+    }
+    t_inQtHandler = false;
+}
+
+} // namespace
+
+void Logger::installQtMessageHandler()
+{
+    qInstallMessageHandler(qtMessageHandler);
+}
+
+
 void Logger::flush()
 {
     QMutexLocker lock(&m_mutex);

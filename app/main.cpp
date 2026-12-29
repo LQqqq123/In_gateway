@@ -153,6 +153,9 @@ int main(int argc, char *argv[])
 
     // 日志先按配置生效，后面所有输出都走 Logger（等级过滤 / 文件轮转）
     Logger::instance().configure(config);
+    // Qt 自己的告警也接到 Logger（模块 "qt"）：建 QCoreApplication/QApplication 之前装好，
+    // 这样 Qt 初始化阶段的告警也能进同一个日志文件（headless 现场只有日志可看）
+    Logger::installQtMessageHandler();
     if (!Logger::systemTimeValid()) {
         LOGW("main", QString("系统时间无效（UTC %1）：日志时间戳会带 [TIME?] 标记，请检查 NTP 对时")
                          .arg(QDateTime::currentDateTimeUtc().toString(Qt::ISODate)));

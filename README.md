@@ -30,6 +30,7 @@ In_gateway/
 │   └── *_test.cpp
 ├── docs/                    # 阶段文档（见下）
 ├── scripts/gen_compile_commands.py  # 生成 compile_commands.json（clangd 用）
+├── scripts/board_health_sampler.sh  # 板端 /health 周期采样（3 分钟基线 / 24h 长跑）
 └── compile_commands.json    # 新增/删除 .cpp 后重跑上面的脚本
 ```
 
@@ -52,7 +53,7 @@ headless 变体不链接 `libQt5Widgets`，无 DISPLAY/无屏幕的现场用它�
 
 ```sh
 ./tests/run.sh
-# ALL PASSED (91) config / (38) logger / (62) framestats / (28) v4l2devicepick / (74) healthjson
+# ALL PASSED (91) config / (45) logger / (62) framestats / (28) v4l2devicepick / (74) healthjson
 ```
 
 ## 板端部署（adb，绝对路径）
@@ -78,15 +79,21 @@ adb shell 'curl -s http://127.0.0.1:8080/health; echo'                          
 | 文档 | 内容 |
 |---|---|
 | `docs/stage0_probe.md` | 板端摸底：相机控件、sysfs/ioctl、分区/rootfs 余量、部署环境（第 9 节） |
-| `docs/phase1_logger.md` | Phase 1 · 2.1 Logger（等级过滤/轮转/板端日志 0 字节定位） |
+| `docs/phase1_logger.md` | Phase 1 · 2.1 Logger（等级过滤/轮转/Qt 告警接入/板端日志 0 字节定位） |
 | `docs/phase1_headless.md` | Phase 1 · 2.2 headless 构建与部署 |
 | `docs/phase1_reconnect_stats.md` | Phase 1 · 2.4 相机掉线重连 + FrameStats（状态机/退避/单测/验收步骤） |
 | `docs/phase1_health.md` | Phase 1 · 2.5 `/health`（路由/JSON 字段/降级判定/接线/单测/验收步骤） |
+| `docs/phase1_longrun.md` | Phase 1 · 资源基线：3 分钟基线实测 + 24h 长跑方案/采样脚本/分析口径 |
 
 ## 当前进度
 
 - 已完成：配置系统、V4L2 采集 + MJPEG 推流/抓图、Logger、headless 构建、2.4 掉线重连 + FrameStats、2.5 `/health`；
   **2.4 + 2.5 已过板端验收**（`docs/phase1_reconnect_stats.md` 第 9 节、`docs/phase1_health.md` 第 7 节：`/health` 200/JSON、
-  掉线 `camera-reconnecting` + `/snapshot` 503、插回 `reconnects=1`、坏配置 `config-error`、探活不刷日志、30fps 下 `%CPU 8%`）。
-- 待办：24h 长跑基线（先把 `logging.file` 移出 tmpfs）、`FrameRing` 决策、`camera.fps` 限帧、
+  掉线 `camera-reconnecting` + `/snapshot` 503、插回 `reconnects=1`、坏配置 `config-error`、探活不刷日志、30fps 下 `%CPU 8%`、
+  无相机启动 `/snapshot` 503 + `%CPU 0%`）。
+- 已完成（12-29 收尾）：Qt 自身告警接 Logger（`Logger::installQtMessageHandler()`，`[qt]` 模块，单测 38→45）、
+  NTP 排查结论（板子没网 + RTC 无电池，`docs/stage0_probe.md` 第 6 节）、3 分钟基线（45 点全 ok，平均 30.00fps，0 丢帧）、
+  24h 长跑已启动（日志改 `/var/lib/smartcam/smartcam.log` 出 tmpfs，采样 `scripts/board_health_sampler.sh` 60s/点）。
+- 待办：24h 长跑结果回填（`docs/phase1_longrun.md`）、`FrameRing` 决策、`camera.fps` 限帧、
   Phase 2 GPIO（chip1 32~63）/ Modbus（`/dev/ttymxc2`）。
+
