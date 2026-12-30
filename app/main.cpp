@@ -195,8 +195,9 @@ int main(int argc, char *argv[])
 
     LOGI("main", QString("mode: %1").arg(wantPreview ? "gui (全屏预览)" : "headless"));
 
+    // camera.fps 在采集线程里做应用层限帧（C270 实出 30fps，UVC 的 S_PARM 不保证压得下来）
     V4l2FrameSource source(config.camera.device, config.camera.width, config.camera.height,
-                            config.camera.statsIntervalSec * 1000);
+                            config.camera.statsIntervalSec * 1000, config.camera.fps);
     MjpegServer server;
 
     // ---- /health 的数据来源：只做只读快照 ----

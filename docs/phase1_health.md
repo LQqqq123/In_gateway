@@ -247,9 +247,11 @@ adb shell 'top -b -n1 | head -8; free | head -3'
 - 板端 2.4 + 2.5 验收：已完成（本文 §7、`docs/phase1_reconnect_stats.md` §9）。
 - 无相机启动（§7.2 第 5 项）：12-29 补测通过——`unbind 1-1.4` 后启动，`/snapshot` 503、`/health` `ok:false`/`camera-reconnecting`、
   退避 1→2→5s、进程存活、`%CPU 0%`、`VSZ 55832KB`，`bind` 回来后自动恢复 `streaming`。
-- 3 分钟基线 + 24h 长跑：基线已完成、长跑已启动（改用 `/root/config/gateway.longrun.json` 把日志写到 rootfs），
+- 3 分钟基线 + 24h 长跑：基线已完成、长跑未跑完（12-30 板子 adb 失联 + 先推进后续阶段），
   方法与结果见 `docs/phase1_longrun.md`。
-- `FrameRing` 决策：当前 mmap 4 buffer、`camera.ring`（8×128KB）仍未用，等长跑数据再定。
-- `camera.fps=15` 未生效（C270 实出 30fps，基线实测 30.00）：要限帧得应用层丢帧或 `VIDIOC_S_PARM`，等长跑一并评估。
+- `FrameRing` 决策：已定——直播路径维持 mmap 4 buffer + `m_framePending`，`camera.ring` 留给 `recorder` 的触发前预录
+  （`docs/phase1_longrun.md` §5）。
+- `camera.fps=15` 未生效问题：已做**应用层限帧**（`FrameRateGate`，`docs/phase1_fps.md`）；
+  限帧后 `framesDropped` 会含限帧丢的帧（`in≈2×out`），板端验收待板子恢复后按 `docs/phase1_fps.md` §5 做。
 - `/health` 目前只读、无鉴权：与 `/stream`、`/snapshot` 同一策略（内网/现场维护口），需要时在 Phase 2 统一加。
 

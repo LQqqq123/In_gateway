@@ -5,6 +5,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QJsonArray>
+#include <QSet>
 #include <QStringList>
 
 #include <climits>
@@ -56,6 +58,13 @@ bool readBool(const QJsonValue &v, bool &out, const QString &path, QString &err)
 {
     if (!v.isBool()) { err = path + " 必须为布尔值"; return false; }
     out = v.toBool();
+    return true;
+}
+
+bool readDouble(const QJsonValue &v, double &out, const QString &path, QString &err)
+{
+    if (!v.isDouble()) { err = path + " 必须为数字"; return false; }
+    out = v.toDouble();
     return true;
 }
 
@@ -253,6 +262,204 @@ ConfigLoadResult loadGatewayConfig(const QString &path)
     if (c.recording.fps <= 0)             { res.error = "recording.fps 必须 > 0"; return res; }
     if (c.recording.maxDurationSec <= 0)  { res.error = "recording.maxDurationSec 必须 > 0"; return res; }
 
+    // ---- gpio（Phase 2，见 docs/phase2_io.md）----
+    if (root.contains("gpio")) {
+        const QJsonValue gv = root.value("gpio");
+        if (!gv.isObject()) { res.error = "gpio 必须是对象"; return res; }
+        const QJsonObject o = gv.toObject();
+        if (o.contains("enabled") && !readBool(o.value("enabled"), c.gpio.enabled, "gpio.enabled", err))
+            { res.error = err; return res; }
+        if (o.contains("pollIntervalMs") &&
+            !readInt(o.value("pollIntervalMs"), c.gpio.pollIntervalMs, "gpio.pollIntervalMs", err))
+            { res.error = err; return res; }
+        if (o.contains("inputs")) {
+            const QJsonValue iv = o.value("inputs");
+            if (!iv.isArray()) { res.error = "gpio.inputs 必须是数组"; return res; }
+            const QJsonArray arr = iv.toArray();
+            for (int i = 0; i < arr.size(); ++i) {
+                const QString base = QString("gpio.inputs[%1]").arg(i);
+                if (!arr.at(i).isObject()) { res.error = base + " 必须是对象"; return res; }
+                const QJsonObject e = arr.at(i).toObject();
+                GatewayConfig::Gpio::Input in;
+                if (e.contains("name") && !readString(e.value("name"), in.name, base + ".name", err))
+                    { res.error = err; return res; }
+                if (e.contains("pin") && !readInt(e.value("pin"), in.pin, base + ".pin", err))
+                    { res.error = err; return res; }
+                if (e.contains("activeLow") && !readBool(e.value("activeLow"), in.activeLow, base + ".activeLow", err))
+                    { res.error = err; return res; }
+                if (e.contains("debounceMs") && !readInt(e.value("debounceMs"), in.debounceMs, base + ".debounceMs", err))
+                    { res.error = err; return res; }
+                c.gpio.inputs.append(in);
+            }
+        }
+        if (o.contains("outputs")) {
+            const QJsonValue ov = o.value("outputs");
+            if (!ov.isArray()) { res.error = "gpio.outputs 必须是数组"; return res; }
+            const QJsonArray arr = ov.toArray();
+            for (int i = 0; i < arr.size(); ++i) {
+                const QString base = QString("gpio.outputs[%1]").arg(i);
+                if (!arr.at(i).isObject()) { res.error = base + " 必须是对象"; return res; }
+                const QJsonObject e = arr.at(i).toObject();
+                GatewayConfig::Gpio::Output out;
+                if (e.contains("name") && !readString(e.value("name"), out.name, base + ".name", err))
+                    { res.error = err; return res; }
+                if (e.contains("pin") && !readInt(e.value("pin"), out.pin, base + ".pin", err))
+                    { res.error = err; return res; }
+                if (e.contains("activeLow") && !readBool(e.value("activeLow"), out.activeLow, base + ".activeLow", err))
+                    { res.error = err; return res; }
+                if (e.contains("initial") && !readBool(e.value("initial"), out.initial, base + ".initial", err))
+                    { res.error = err; return res; }
+                c.gpio.outputs.append(out);
+            }
+        }
+    }
+    if (c.gpio.pollIntervalMs < 50 || c.gpio.pollIntervalMs > 10000) {
+        res.error = "gpio.pollIntervalMs 必须在 50..10000"; return res;
+    }
+    {
+        // 名称和 pin 在 inputs/outputs 之间也必须唯一：日志/事件里靠 name 认线，pin 重复会互相打架
+        QSet<QString> names;
+        QSet<int> pins;
+        for (int i = 0; i < c.gpio.inputs.size(); ++i) {
+            const GatewayConfig::Gpio::Input &in = c.gpio.inputs.at(i);
+            const QString base = QString("gpio.inputs[%1]").arg(i);
+            if (in.name.trimmed().isEmpty()) { res.error = base + ".name 不能为空"; return res; }
+            if (in.pin < 0 || in.pin > 511) {
+                res.error = base + ".pin 必须在 0..511（sysfs 全局编号，chip1 = 32..63）"; return res;
+            }
+            if (in.debounceMs < 0 || in.debounceMs > 5000) {
+                res.error = base + ".debounceMs 必须在 0..5000"; return res;
+            }
+            if (names.contains(in.name)) { res.error = QString("gpio 名称重复: %1").arg(in.name); return res; }
+            if (pins.contains(in.pin))    { res.error = QString("gpio pin %1 被重复配置").arg(in.pin); return res; }
+            names.insert(in.name);
+            pins.insert(in.pin);
+        }
+        for (int i = 0; i < c.gpio.outputs.size(); ++i) {
+            const GatewayConfig::Gpio::Output &out = c.gpio.outputs.at(i);
+            const QString base = QString("gpio.outputs[%1]").arg(i);
+            if (out.name.trimmed().isEmpty()) { res.error = base + ".name 不能为空"; return res; }
+            if (out.pin < 0 || out.pin > 511) {
+                res.error = base + ".pin 必须在 0..511（sysfs 全局编号，chip1 = 32..63）"; return res;
+            }
+            if (names.contains(out.name)) { res.error = QString("gpio 名称重复: %1").arg(out.name); return res; }
+            if (pins.contains(out.pin))    { res.error = QString("gpio pin %1 被重复配置").arg(out.pin); return res; }
+            names.insert(out.name);
+            pins.insert(out.pin);
+        }
+        if (c.gpio.enabled && c.gpio.inputs.isEmpty() && c.gpio.outputs.isEmpty()) {
+            res.error = "gpio.enabled=true 但 inputs/outputs 都为空"; return res;
+        }
+    }
+
+    // ---- modbus（Phase 2，见 docs/phase2_io.md）----
+    if (root.contains("modbus")) {
+        const QJsonValue mv = root.value("modbus");
+        if (!mv.isObject()) { res.error = "modbus 必须是对象"; return res; }
+        const QJsonObject o = mv.toObject();
+        if (o.contains("enabled") && !readBool(o.value("enabled"), c.modbus.enabled, "modbus.enabled", err))
+            { res.error = err; return res; }
+        if (o.contains("device") && !readString(o.value("device"), c.modbus.device, "modbus.device", err))
+            { res.error = err; return res; }
+        if (o.contains("baud") && !readInt(o.value("baud"), c.modbus.baud, "modbus.baud", err))
+            { res.error = err; return res; }
+        if (o.contains("parity") && !readString(o.value("parity"), c.modbus.parity, "modbus.parity", err))
+            { res.error = err; return res; }
+        if (o.contains("dataBits") && !readInt(o.value("dataBits"), c.modbus.dataBits, "modbus.dataBits", err))
+            { res.error = err; return res; }
+        if (o.contains("stopBits") && !readInt(o.value("stopBits"), c.modbus.stopBits, "modbus.stopBits", err))
+            { res.error = err; return res; }
+        if (o.contains("unitId") && !readInt(o.value("unitId"), c.modbus.unitId, "modbus.unitId", err))
+            { res.error = err; return res; }
+        if (o.contains("timeoutMs") && !readInt(o.value("timeoutMs"), c.modbus.timeoutMs, "modbus.timeoutMs", err))
+            { res.error = err; return res; }
+        if (o.contains("pollIntervalMs") &&
+            !readInt(o.value("pollIntervalMs"), c.modbus.pollIntervalMs, "modbus.pollIntervalMs", err))
+            { res.error = err; return res; }
+        if (o.contains("registers")) {
+            const QJsonValue rv = o.value("registers");
+            if (!rv.isArray()) { res.error = "modbus.registers 必须是数组"; return res; }
+            const QJsonArray arr = rv.toArray();
+            for (int i = 0; i < arr.size(); ++i) {
+                const QString base = QString("modbus.registers[%1]").arg(i);
+                if (!arr.at(i).isObject()) { res.error = base + " 必须是对象"; return res; }
+                const QJsonObject e = arr.at(i).toObject();
+                GatewayConfig::Modbus::Register rg;
+                if (e.contains("name") && !readString(e.value("name"), rg.name, base + ".name", err))
+                    { res.error = err; return res; }
+                if (e.contains("function") && !readInt(e.value("function"), rg.function, base + ".function", err))
+                    { res.error = err; return res; }
+                if (e.contains("address") && !readInt(e.value("address"), rg.address, base + ".address", err))
+                    { res.error = err; return res; }
+                if (e.contains("count") && !readInt(e.value("count"), rg.count, base + ".count", err))
+                    { res.error = err; return res; }
+                if (e.contains("type") && !readString(e.value("type"), rg.type, base + ".type", err))
+                    { res.error = err; return res; }
+                if (e.contains("scale") && !readDouble(e.value("scale"), rg.scale, base + ".scale", err))
+                    { res.error = err; return res; }
+                if (e.contains("unit") && !readString(e.value("unit"), rg.unit, base + ".unit", err))
+                    { res.error = err; return res; }
+                c.modbus.registers.append(rg);
+            }
+        }
+    }
+    if (!QDir::isAbsolutePath(c.modbus.device)) {
+        res.error = "modbus.device 必须是绝对路径（如 /dev/ttymxc2）"; return res;
+    }
+    {
+        static const int kBauds[] = { 1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200 };
+        bool baudOk = false;
+        for (int b : kBauds) {
+            if (c.modbus.baud == b) { baudOk = true; break; }
+        }
+        if (!baudOk) {
+            res.error = "modbus.baud 必须是 1200/2400/4800/9600/19200/38400/57600/115200"; return res;
+        }
+    }
+    if (c.modbus.parity != "N" && c.modbus.parity != "E" && c.modbus.parity != "O") {
+        res.error = "modbus.parity 必须是 N/E/O"; return res;
+    }
+    if (c.modbus.dataBits != 7 && c.modbus.dataBits != 8) {
+        res.error = "modbus.dataBits 必须是 7/8"; return res;
+    }
+    if (c.modbus.stopBits != 1 && c.modbus.stopBits != 2) {
+        res.error = "modbus.stopBits 必须是 1/2"; return res;
+    }
+    if (c.modbus.unitId < 1 || c.modbus.unitId > 247) { res.error = "modbus.unitId 必须在 1..247"; return res; }
+    if (c.modbus.timeoutMs < 50 || c.modbus.timeoutMs > 5000) {
+        res.error = "modbus.timeoutMs 必须在 50..5000"; return res;
+    }
+    if (c.modbus.pollIntervalMs < 100 || c.modbus.pollIntervalMs > 60000) {
+        res.error = "modbus.pollIntervalMs 必须在 100..60000"; return res;
+    }
+    {
+        QSet<QString> names;
+        for (int i = 0; i < c.modbus.registers.size(); ++i) {
+            const GatewayConfig::Modbus::Register &rg = c.modbus.registers.at(i);
+            const QString base = QString("modbus.registers[%1]").arg(i);
+            if (rg.name.trimmed().isEmpty()) { res.error = base + ".name 不能为空"; return res; }
+            if (rg.function < 1 || rg.function > 4) { res.error = base + ".function 必须是 1..4"; return res; }
+            if (rg.address < 0 || rg.address > 65535) { res.error = base + ".address 必须在 0..65535"; return res; }
+            // 协议规定：读线圈/离散输入最多 2000 位，读寄存器最多 125 个
+            const int maxCount = (rg.function <= 2) ? 2000 : 125;
+            if (rg.count < 1 || rg.count > maxCount) {
+                res.error = QString("%1.count 必须在 1..%2（function=%3）").arg(base).arg(maxCount).arg(rg.function);
+                return res;
+            }
+            if (rg.type != "u16" && rg.type != "s16" && rg.type != "u32" && rg.type != "s32") {
+                res.error = base + ".type 必须是 u16/s16/u32/s32"; return res;
+            }
+            if ((rg.type == "u32" || rg.type == "s32") && rg.count < 2) {
+                res.error = base + ".type=" + rg.type + " 需要 count >= 2"; return res;
+            }
+            if (names.contains(rg.name)) { res.error = QString("modbus 寄存器名称重复: %1").arg(rg.name); return res; }
+            names.insert(rg.name);
+        }
+        if (c.modbus.enabled && c.modbus.registers.isEmpty()) {
+            res.error = "modbus.enabled=true 但 registers 为空"; return res;
+        }
+    }
+
     res.ok = true;
     return res;
 }
@@ -280,5 +487,14 @@ QString summarizeConfig(const GatewayConfig &c)
          .arg(c.watchdog.enabled ? "on" : "off").arg(c.watchdog.device).arg(c.watchdog.timeoutSec);
     s << QString("recording: fps=%1 max=%2s trigger=%3s")
          .arg(c.recording.fps).arg(c.recording.maxDurationSec).arg(c.recording.triggerRecordSec);
+    s << QString("gpio: %1 poll=%2ms in=%3 out=%4")
+         .arg(c.gpio.enabled ? "on" : "off").arg(c.gpio.pollIntervalMs)
+         .arg(c.gpio.inputs.size()).arg(c.gpio.outputs.size());
+    s << QString("modbus: %1 %2 %3 %4%5%6 unit=%7 timeout=%8ms poll=%9ms regs=%10")
+         .arg(c.modbus.enabled ? "on" : "off").arg(c.modbus.device)
+         .arg(c.modbus.baud).arg(c.modbus.dataBits)
+         .arg(c.modbus.parity).arg(c.modbus.stopBits)
+         .arg(c.modbus.unitId).arg(c.modbus.timeoutMs).arg(c.modbus.pollIntervalMs)
+         .arg(c.modbus.registers.size());
     return s.join("\n");
 }

@@ -3,6 +3,7 @@
 
 #include "framesource.h"
 #include "framestats.h"
+#include "framegate.h"
 #include <QThread>
 #include <atomic>
 
@@ -10,7 +11,9 @@ class V4l2Worker : public QObject
 {
     Q_OBJECT
 public:
-    explicit V4l2Worker(const QString &dev, int width, int height, int statsIntervalMs = 1000);
+    // fps > 0 时按目标帧率门控出帧（应用层限帧，见 docs/phase1_fps.md）；0 = 不限帧
+    explicit V4l2Worker(const QString &dev, int width, int height,
+                        int statsIntervalMs = 1000, int fps = 0);
     ~V4l2Worker() override;
 
     void requestStop();
@@ -59,16 +62,19 @@ private:
     std::atomic<bool> m_stop{false};
     std::atomic<bool> *m_framePending = nullptr;
     FrameStatsMeter m_meter;
+    FrameRateGate m_gate;
 };
 
 class V4l2FrameSource : public FrameSource
 {
     Q_OBJECT
 public:
+    // fps > 0 时按目标帧率门控出帧（对应配置 camera.fps）；0 = 不限帧
     explicit V4l2FrameSource(const QString &dev,
                              int width = 1280,
                              int height = 720,
                              int statsIntervalMs = 1000,
+                             int fps = 0,
                              QObject *parent = nullptr);
     ~V4l2FrameSource() override;
 
@@ -90,6 +96,7 @@ private:
     int m_width;
     int m_height;
     int m_statsIntervalMs;
+    int m_fps;
     QThread m_thread;
     V4l2Worker *m_worker = nullptr;
     std::atomic<bool> m_framePending{false};

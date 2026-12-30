@@ -65,6 +65,12 @@ QByteArray withCamera(const char *cameraBody)
     return kBase + "\"camera\":" + cameraBody + "}";
 }
 
+// kBase + 任意顶层段（sectionBody 是 `"gpio":{...}` 这种，自动补顶层右括号）
+QByteArray withSection(const char *sectionBody)
+{
+    return kBase + sectionBody + "}";
+}
+
 } // namespace
 
 int main()
@@ -223,7 +229,127 @@ int main()
         check(s.contains("storage: /var/lib/smartcam retention=7d max=128MB fsync=on"), "摘要 storage 行");
         check(s.contains("watchdog: on /dev/watchdog timeout=30s"), "摘要 watchdog 行");
         check(s.contains("recording: fps=15 max=60s trigger=5s"), "摘要 recording 行");
-        check(s.split('\n').size() == 7, "摘要应为 7 行");
+        check(s.contains("gpio: off poll=100ms in=1 out=1"), "摘要 gpio 行");
+        check(s.contains("modbus: off /dev/ttymxc2 9600 8N1 unit=1 timeout=300ms poll=1000ms regs=2"),
+              "摘要 modbus 行");
+        check(s.split('\n').size() == 9, "摘要应为 9 行");
+    }
+
+    // ---------- 11. gpio 段（Phase 2）----------
+    {
+        const QByteArray g = "\"gpio\":{\"enabled\":true,\"inputs\":[{\"name\":\"door1\",\"pin\":32,"
+                             "\"activeLow\":true,\"debounceMs\":50}],\"outputs\":[{\"name\":\"alarm\","
+                             "\"pin\":33,\"activeLow\":true,\"initial\":true}]}}";
+        const ConfigLoadResult r = load(kBase + g, "gpio_ok");
+        check(r.ok, "gpio 正常配置: " + r.error);
+        check(r.config.gpio.enabled, "gpio.enabled 解析");
+        check(r.config.gpio.inputs.size() == 1 && r.config.gpio.outputs.size() == 1, "gpio 条目数");
+        check(r.config.gpio.inputs.at(0).pin == 32 && r.config.gpio.inputs.at(0).activeLow
+                  && r.config.gpio.inputs.at(0).debounceMs == 50,
+              "gpio.inputs[0] 字段");
+        check(r.config.gpio.outputs.at(0).pin == 33 && r.config.gpio.outputs.at(0).initial,
+              "gpio.outputs[0] 字段");
+
+        // 默认值：不写 gpio 段时关闭、轮询 100ms
+        const ConfigLoadResult d = load("{\"gateway\":{\"id\":\"g\"}}", "gpio_defaults");
+        check(d.ok && !d.config.gpio.enabled && d.config.gpio.pollIntervalMs == 100
+                  && d.config.gpio.inputs.isEmpty(),
+              "gpio 默认关闭且无条目");
+
+        expectErr(withSection("\"gpio\":{\"enabled\":true}"), "gpio_empty",
+                  "gpio.enabled=true 但 inputs/outputs 都为空", "gpio 开启但没线");
+        expectErr(withSection("\"gpio\":{\"inputs\":[{\"name\":\"a\",\"pin\":600}]}"), "gpio_pin600",
+                  "必须在 0..511", "pin 超范围");
+        expectErr(withSection("\"gpio\":{\"inputs\":[{\"name\":\"a\",\"pin\":-1}]}"), "gpio_pinneg",
+                  "必须在 0..511", "pin 负数");
+        expectErr(withSection("\"gpio\":{\"inputs\":[{\"name\":\"\",\"pin\":32}]}"), "gpio_noname",
+                  ".name 不能为空", "input 名称为空");
+        expectErr(withSection("\"gpio\":{\"inputs\":[{\"pin\":32}]}"), "gpio_missingname",
+                  ".name 不能为空", "input 缺 name");
+        expectErr(withSection("\"gpio\":{\"inputs\":[{\"name\":\"a\"}]}"), "gpio_missingpin",
+                  "必须在 0..511", "input 缺 pin");
+        expectErr(withSection("\"gpio\":{\"inputs\":[{\"name\":\"a\",\"pin\":32},{\"name\":\"a\",\"pin\":33}]}"),
+                  "gpio_dupname", "gpio 名称重复: a", "input 名称重复");
+        expectErr(withSection("\"gpio\":{\"inputs\":[{\"name\":\"a\",\"pin\":32}],\"outputs\":[{\"name\":\"b\",\"pin\":32}]}"),
+                  "gpio_duppin", "gpio pin 32 被重复配置", "pin 在 in/out 间重复");
+        expectErr(withSection("\"gpio\":{\"inputs\":[{\"name\":\"a\",\"pin\":32,\"debounceMs\":6000}]}"),
+                  "gpio_deb", "debounceMs 必须在 0..5000", "debounceMs 过大");
+        expectErr(withSection("\"gpio\":{\"pollIntervalMs\":10}"), "gpio_poll10",
+                  "gpio.pollIntervalMs 必须在 50..10000", "pollIntervalMs 过小");
+        expectErr(withSection("\"gpio\":{\"pollIntervalMs\":20000}"), "gpio_poll20000",
+                  "gpio.pollIntervalMs 必须在 50..10000", "pollIntervalMs 过大");
+        expectErr(withSection("\"gpio\":{\"inputs\":{}}"), "gpio_inobj",
+                  "gpio.inputs 必须是数组", "inputs 不是数组");
+        expectErr(withSection("\"gpio\":{\"inputs\":[1]}"), "gpio_inint",
+                  "gpio.inputs[0] 必须是对象", "inputs 元素不是对象");
+        expectErr(withSection("\"gpio\":{\"inputs\":[{\"name\":\"a\",\"pin\":\"32\"}]}"), "gpio_pinstr",
+                  "gpio.inputs[0].pin 必须为整数", "pin 写成字符串");
+    }
+
+    // ---------- 12. modbus 段（Phase 2）----------
+    {
+        const QByteArray m = "\"modbus\":{\"enabled\":true,\"device\":\"/dev/ttymxc2\",\"baud\":19200,"
+                             "\"parity\":\"E\",\"dataBits\":8,\"stopBits\":2,\"unitId\":5,\"timeoutMs\":500,"
+                             "\"pollIntervalMs\":2000,\"registers\":[{\"name\":\"v\",\"function\":4,"
+                             "\"address\":10,\"count\":2,\"type\":\"u32\",\"scale\":0.1,\"unit\":\"V\"}]}}";
+        const ConfigLoadResult r = load(kBase + m, "mb_ok");
+        check(r.ok, "modbus 正常配置: " + r.error);
+        check(r.config.modbus.enabled && r.config.modbus.baud == 19200
+                  && r.config.modbus.parity == "E" && r.config.modbus.stopBits == 2
+                  && r.config.modbus.unitId == 5 && r.config.modbus.timeoutMs == 500
+                  && r.config.modbus.pollIntervalMs == 2000,
+              "modbus 连接参数");
+        check(r.config.modbus.registers.size() == 1, "modbus 寄存器条目数");
+        const GatewayConfig::Modbus::Register &rg = r.config.modbus.registers.at(0);
+        check(rg.name == "v" && rg.function == 4 && rg.address == 10 && rg.count == 2
+                  && rg.type == "u32" && rg.unit == "V" && rg.scale > 0.09 && rg.scale < 0.11,
+              "modbus 寄存器字段");
+
+        const ConfigLoadResult d = load("{\"gateway\":{\"id\":\"g\"}}", "mb_defaults");
+        check(d.ok && !d.config.modbus.enabled && d.config.modbus.device == "/dev/ttymxc2"
+                  && d.config.modbus.baud == 9600 && d.config.modbus.parity == "N"
+                  && d.config.modbus.dataBits == 8 && d.config.modbus.stopBits == 1
+                  && d.config.modbus.unitId == 1 && d.config.modbus.pollIntervalMs == 1000,
+              "modbus 默认参数");
+
+        expectErr(withSection("\"modbus\":{\"enabled\":true}"), "mb_empty",
+                  "modbus.enabled=true 但 registers 为空", "modbus 开启但没寄存器");
+        expectErr(withSection("\"modbus\":{\"device\":\"ttymxc2\"}"), "mb_relpath",
+                  "modbus.device 必须是绝对路径", "device 相对路径");
+        expectErr(withSection("\"modbus\":{\"baud\":12345}"), "mb_baud",
+                  "modbus.baud 必须是", "非法波特率");
+        expectErr(withSection("\"modbus\":{\"parity\":\"X\"}"), "mb_parity",
+                  "modbus.parity 必须是 N/E/O", "非法校验位");
+        expectErr(withSection("\"modbus\":{\"dataBits\":6}"), "mb_data",
+                  "modbus.dataBits 必须是 7/8", "非法数据位");
+        expectErr(withSection("\"modbus\":{\"stopBits\":3}"), "mb_stop",
+                  "modbus.stopBits 必须是 1/2", "非法停止位");
+        expectErr(withSection("\"modbus\":{\"unitId\":0}"), "mb_unit0",
+                  "modbus.unitId 必须在 1..247", "unitId=0");
+        expectErr(withSection("\"modbus\":{\"unitId\":248}"), "mb_unit248",
+                  "modbus.unitId 必须在 1..247", "unitId=248");
+        expectErr(withSection("\"modbus\":{\"timeoutMs\":10}"), "mb_to10",
+                  "modbus.timeoutMs 必须在 50..5000", "timeoutMs 过小");
+        expectErr(withSection("\"modbus\":{\"pollIntervalMs\":50}"), "mb_poll50",
+                  "modbus.pollIntervalMs 必须在 100..60000", "pollIntervalMs 过小");
+        expectErr(withSection("\"modbus\":{\"registers\":[{\"name\":\"a\",\"function\":5}]}"), "mb_fc5",
+                  ".function 必须是 1..4", "非法功能码");
+        expectErr(withSection("\"modbus\":{\"registers\":[{\"name\":\"a\",\"function\":3,\"count\":126}]}"),
+                  "mb_cnt126", ".count 必须在 1..125（function=3）", "寄存器 count 超 125");
+        expectErr(withSection("\"modbus\":{\"registers\":[{\"name\":\"a\",\"function\":1,\"count\":2001}]}"),
+                  "mb_cnt2001", ".count 必须在 1..2000（function=1）", "线圈 count 超 2000");
+        expectOk(withSection("\"modbus\":{\"registers\":[{\"name\":\"a\",\"function\":1,\"count\":2000}]}"),
+                 "mb_cnt2000", "线圈 count=2000");
+        expectErr(withSection("\"modbus\":{\"registers\":[{\"name\":\"a\",\"function\":3,\"address\":70000}]}"),
+                  "mb_addr", ".address 必须在 0..65535", "地址超范围");
+        expectErr(withSection("\"modbus\":{\"registers\":[{\"name\":\"a\",\"function\":3,\"type\":\"f32\"}]}"),
+                  "mb_type", ".type 必须是 u16/s16/u32/s32", "非法 type");
+        expectErr(withSection("\"modbus\":{\"registers\":[{\"name\":\"a\",\"function\":3,\"type\":\"u32\",\"count\":1}]}"),
+                  "mb_u32cnt", ".type=u32 需要 count >= 2", "u32 但 count=1");
+        expectErr(withSection("\"modbus\":{\"registers\":[{\"name\":\"a\"},{\"name\":\"a\"}]}"),
+                  "mb_dupname", "modbus 寄存器名称重复: a", "寄存器名称重复");
+        expectErr(withSection("\"modbus\":{\"registers\":[{\"name\":\"a\",\"scale\":\"x\"}]}"),
+                  "mb_scale", ".scale 必须为数字", "scale 写成字符串");
     }
 
     std::printf("%s (%d passed, %d failed)\n", g_fail == 0 ? "ALL PASSED" : "FAILED", g_pass, g_fail);

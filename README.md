@@ -14,7 +14,11 @@ In_gateway/
 │   │   ├── framesource.h    #     帧源抽象接口（frameReady / status）
 │   │   ├── v4l2framesource.{h,cpp}  # V4L2 采集线程：常驻重连（能力扫描 + 退避）、4 类掉线判定
 │   │   ├── v4l2devicepick.{h,cpp}   # 候选节点顺序 + QUERYCAP 能力判定（纯函数，可单测）
-│   │   └── framestats.{h,cpp}       # FrameStats/Meter、退避表、统计行格式（纯逻辑，可单测）
+│   │   ├── framestats.{h,cpp}       # FrameStats/Meter、退避表、统计行格式（纯逻辑，可单测）
+│   │   └── framegate.{h,cpp}        # camera.fps 应用层限帧门控（纯逻辑，可单测）
+│   ├── io/                  # Phase 2 现场 I/O（配置+纯逻辑已落地，I/O 线程待做）
+│   │   ├── gpiologic.{h,cpp}        # sysfs 路径 / value 解析 / active-low / 消抖+边沿（纯逻辑）
+│   │   └── modbusrtu.{h,cpp}        # Modbus RTU CRC16 / 读请求 / 响应解析 / 寄存器解码（纯逻辑）
 │   ├── net/                 # 网络服务模块
 │   │   ├── mjpegserver.{h,cpp}      # HTTP：/stream、/snapshot、/health（HealthProvider 注入）
 │   │   └── healthjson.{h,cpp}       # HealthInfo + buildHealthJson()（纯逻辑，可单测）
@@ -26,7 +30,7 @@ In_gateway/
 │   ├── config/gateway.json  # 默认配置（板上部署到 /root/config/gateway.json）
 │   └── build/  build_headless/  # 构建产物（gitignore）
 ├── tests/                   # 宿主（x86-64）单测，直接 g++ + 宿主 QtCore，不交叉
-│   ├── run.sh               #   全跑：config / logger / framestats / v4l2devicepick / healthjson
+│   ├── run.sh               #   全跑：config / logger / framestats / v4l2devicepick / healthjson / framegate / gpio / modbusrtu
 │   └── *_test.cpp
 ├── docs/                    # 阶段文档（见下）
 ├── scripts/gen_compile_commands.py  # 生成 compile_commands.json（clangd 用）
@@ -53,7 +57,8 @@ headless 变体不链接 `libQt5Widgets`，无 DISPLAY/无屏幕的现场用它�
 
 ```sh
 ./tests/run.sh
-# ALL PASSED (91) config / (45) logger / (62) framestats / (28) v4l2devicepick / (74) healthjson
+# ALL PASSED (137) config / (45) logger / (62) framestats / (28) v4l2devicepick / (74) healthjson
+#            (36) framegate / (63) gpio / (73) modbusrtu
 ```
 
 ## 板端部署（adb，绝对路径）
@@ -83,7 +88,9 @@ adb shell 'curl -s http://127.0.0.1:8080/health; echo'                          
 | `docs/phase1_headless.md` | Phase 1 · 2.2 headless 构建与部署 |
 | `docs/phase1_reconnect_stats.md` | Phase 1 · 2.4 相机掉线重连 + FrameStats（状态机/退避/单测/验收步骤） |
 | `docs/phase1_health.md` | Phase 1 · 2.5 `/health`（路由/JSON 字段/降级判定/接线/单测/验收步骤） |
-| `docs/phase1_longrun.md` | Phase 1 · 资源基线：3 分钟基线实测 + 24h 长跑方案/采样脚本/分析口径 |
+| `docs/phase1_longrun.md` | Phase 1 · 资源基线：3 分钟基线实测 + 24h 长跑方案/采样脚本/分析口径 + `FrameRing` 决策 |
+| `docs/phase1_fps.md` | Phase 1 收尾 · `camera.fps` 应用层限帧（方案对比/门控语义/观测口径/单测/板端验收） |
+| `docs/phase2_io.md` | Phase 2 · GPIO/Modbus 地基（配置结构/校验/纯逻辑模块/单测/接线与验收计划） |
 
 ## 当前进度
 
@@ -93,7 +100,12 @@ adb shell 'curl -s http://127.0.0.1:8080/health; echo'                          
   无相机启动 `/snapshot` 503 + `%CPU 0%`）。
 - 已完成（12-29 收尾）：Qt 自身告警接 Logger（`Logger::installQtMessageHandler()`，`[qt]` 模块，单测 38→45）、
   NTP 排查结论（板子没网 + RTC 无电池，`docs/stage0_probe.md` 第 6 节）、3 分钟基线（45 点全 ok，平均 30.00fps，0 丢帧）、
-  24h 长跑已启动（日志改 `/var/lib/smartcam/smartcam.log` 出 tmpfs，采样 `scripts/board_health_sampler.sh` 60s/点）。
-- 待办：24h 长跑结果回填（`docs/phase1_longrun.md`）、`FrameRing` 决策、`camera.fps` 限帧、
-  Phase 2 GPIO（chip1 32~63）/ Modbus（`/dev/ttymxc2`）。
+  24h 长跑启动（日志改 `/var/lib/smartcam/smartcam.log` 出 tmpfs，采样 `scripts/board_health_sampler.sh` 60s/点）。
+- 已完成（12-30，未上板，宿主单测 + 交叉编译通过）：`camera.fps` **应用层限帧**（`FrameRateGate`，`docs/phase1_fps.md`，
+  单测 `framegate` 36）；`FrameRing` 决策（保留给 `recorder` 预录，`docs/phase1_longrun.md` §5）；
+  **Phase 2 地基**：`gatewayconfig` 加 `gpio`/`modbus` 段（校验+摘要+示例，config 单测 91→137）、
+  `app/io/gpiologic`（sysfs/active-low/消抖，单测 63）、`app/io/modbusrtu`（CRC16/读请求/应答与异常/解码，单测 73）。
+- 进行中/受阻：24h 长跑未跑完（12-30 板子 adb 失联，少量采样留板上未回收）；限帧后的 3 分钟基线待板子恢复重跑。
+- 待办：板端验收 `camera.fps`（`docs/phase1_fps.md` §5）；Phase 2 I/O 线程 `GpioPoller`（sysfs 轮询）/
+  `ModbusMaster`（`/dev/ttymxc2`）/ `recorder`（`camera.ring` 触发前 5s 预录）/ `EventStore`（`docs/phase2_io.md` §6）。
 

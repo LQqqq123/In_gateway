@@ -35,7 +35,7 @@ CSV 列（一行一个采样点）：
 | 指标 | 实测 |
 |---|---|
 | 采样点 | 45 个，全部 `ok=true` / `state=streaming` |
-| fps | 平均 **30.00**（min 30.0 / max 30.1）→ 与 §2 说明一致：C270 实出 30fps，`camera.fps=15` 还没生效 |
+| fps | 平均 **30.00**（min 30.0 / max 30.1）→ 与 §2 说明一致：C270 实出 30fps，`camera.fps=15` 当时还没生效（12-30 已做应用层限帧，见 `docs/phase1_fps.md`） |
 | 丢帧 / 重连 | `framesDropped` 0、`reconnects` 0、`attempt` 0 |
 | 帧计数 | 260s 内 `framesIn=10283`（≈ 39.5 帧/秒 的积分，含 5s 窗口边界） |
 | `lastFrameAgeMs` | 采样瞬间都是 0（没有延迟堆积） |
@@ -45,7 +45,14 @@ CSV 列（一行一个采样点）：
 
 结论：3 分钟基线干净（无丢帧/无重连/无延迟堆积），可以把 24h 长跑挂上去。
 
-## 4. 24h 长跑（已启动，结果待回填）
+## 4. 24h 长跑（本轮未跑完；方案与口径保留）
+
+状态（12-30）：长跑启动后**没有跑满 24h** —— 板子 adb 失联（`no devices/emulators found`），
+同时按要求先推进后续阶段（`camera.fps` 限帧 + Phase 2 GPIO/Modbus 地基），不再等长跑。
+已采到的少量 `health_samples.csv` 留在板上（`/var/lib/smartcam/`），未回收、未回填。
+**注意**：`camera.fps` 限帧已落地（`docs/phase1_fps.md`），限帧后 `framesDropped` 会随限帧增长（约 15/s），
+本节下面的「`framesDropped` 稳定为 0」只适用于**未限帧**版本；板子恢复后建议先按 `docs/phase1_fps.md` §5
+重跑 3 分钟基线，再决定是否重挂 24h（口径改为看 `framesOut`/`fps` 与 `framesIn` 的比例）。
 
 同一套命令，采样间隔换 60s：
 
@@ -71,20 +78,35 @@ awk -F, 'NR==2{p=$1;next} NR>2{d=$1-p; if(d>150) print p" -> "$1" gap="d; p=$1}'
 ### 通过标准（24h）
 
 - `ok=true` 占比 ≥ 99%（掉线/坏配置等异常窗口要能对上日志）；
-- `reconnects` 不增长（没有外部拔插的话应为 0），`framesDropped` 稳定为 0（没有推流客户端时）；
+- `reconnects` 不增长（没有外部拔插的话应为 0），`framesDropped` 稳定为 0（**未限帧**且没有推流客户端时；
+  限帧版本 `framesDropped≈framesOut` 属正常，见 `docs/phase1_fps.md`）；
 - `framesIn` 单调递增、`avgfps` ≈ 30；`lastFrameAgeMs` 正常为 0（推流时也不应持续 > 1000）；
 - 无内存增长趋势（`VSZ` / `free` 不持续上涨）、日志不超 20MB 封顶、rootfs 余量不被采样文件吃穿（1440 行 ≈ 80KB）；
 - 进程存活（`pidof smartcam-headless` 长跑结束时仍在，没有 OOM/看门狗重启）。
 
 ### 结果（回填位置）
 
-> 待 24h 后补：采样点数、`ok` 占比、`avgfps`/min/max、`framesDropped`/`reconnects`、`lastFrameAgeMs` 统计、
-> `VSZ`/`free`/rootfs 对比、日志文件大小与轮转情况、异常窗口（如有）对应日志片段。
+> 本轮未回收 24h 数据（见本节开头的状态说明）。已有结论来自 3 分钟基线（§3）：
+> 45 点全 `ok=true`、avgfps 30.00、`framesDropped=0`、`reconnects=0`、`lastFrameAgeMs=0`、VSZ 63216KB。
+> 板子恢复后若重跑：按上面两条 awk 口径回填采样点数、`ok` 占比、`avgfps`/min/max、`framesDropped`/`reconnects`、
+> `lastFrameAgeMs`、`VSZ`/`free`/rootfs、日志大小与轮转、异常窗口及对应日志片段。
 
 ## 5. 与后续项的衔接
 
-- **`FrameRing` 决策**：长跑里 `framesDropped` 一直 0、没有推流客户端时 `/health` 稳定，
-  说明当前「4 个 mmap buffer + `m_framePending` 丢帧」够用；`camera.ring`（8×128KB）仍未使用，
-  等有推流/多客户端场景的丢帧数据再决定是启用还是从配置里去掉。
-- **`camera.fps=15` 限帧**：基线 30fps 实锤「配置没生效」，两条路（应用层丢帧 / `VIDIOC_S_PARM`）
-  见 `docs/phase1_health.md` 第 8 节；限帧后要重跑本基线对比 CPU 与 `framesIn`。
+### `FrameRing` 决策（已定，12-30）
+
+**结论：直播路径不改（4 个 mmap buffer + `m_framePending` 丢帧），`camera.ring`（8×128KB）保留在配置里、
+暂不接入直播路径，留给 Phase 2/3 的 `recorder` 做触发前 5s 预录（`recording.triggerRecordSec=5`）。**
+
+依据：
+
+- 3 分钟基线与掉线验收里 `framesDropped=0`、`lastFrameAgeMs=0`、无延迟堆积：
+  主线程来不及消费时 `m_framePending` 丢帧已经把「最新帧」语义兜住了，直播不需要历史环；
+- 给直播加 ring 每帧多一次 69KB 拷贝（30fps ≈ 2MB/s），板上 CPU 余量没必要花在这里；
+- 预录**必须**有历史环（事件触发时要能交出触发前 5s 的帧），等 `recorder` 落地时一起写、一起测，
+  避免现在先放一段没人读的 ring 代码。
+
+### `camera.fps=15` 限帧（已完成）
+
+选了应用层丢帧（`FrameRateGate`），实现/口径/单测/板端验收步骤见 `docs/phase1_fps.md`；
+限帧后要在板子上重跑本基线，对比 `%CPU`、`framesOut`（≈15/s）与 `framesIn`（≈30/s）。

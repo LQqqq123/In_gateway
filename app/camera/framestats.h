@@ -18,7 +18,7 @@ struct FrameStats
 
     quint64 framesIn = 0;     // 驱动 DQBUF 到的有效帧
     quint64 framesOut = 0;    // 交给上层（emit frameReady）的帧
-    quint64 framesDropped = 0;// 上层还没消费完就丢掉的帧（环/队列不堆积，宁丢不卡）
+    quint64 framesDropped = 0;// 主动丢掉的帧：camera.fps 限帧 + 上层还没消费完（宁丢不卡）
     quint64 bytesTotal = 0;
     quint32 bytesLast = 0;
     quint64 reconnects = 0;   // 掉线后重新打开成功的次数（首次打开不算）

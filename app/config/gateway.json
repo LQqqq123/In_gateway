@@ -24,5 +24,30 @@
     "fsyncEvents": true
   },
   "watchdog": { "enabled": true, "device": "/dev/watchdog", "timeoutSec": 30 },
-  "recording": { "fps": 15, "maxDurationSec": 60, "triggerRecordSec": 5 }
+  "recording": { "fps": 15, "maxDurationSec": 60, "triggerRecordSec": 5 },
+  "gpio": {
+    "enabled": false,
+    "pollIntervalMs": 100,
+    "inputs": [
+      { "name": "door1", "pin": 32, "activeLow": true, "debounceMs": 50 }
+    ],
+    "outputs": [
+      { "name": "alarm", "pin": 33, "activeLow": true, "initial": false }
+    ]
+  },
+  "modbus": {
+    "enabled": false,
+    "device": "/dev/ttymxc2",
+    "baud": 9600,
+    "parity": "N",
+    "dataBits": 8,
+    "stopBits": 1,
+    "unitId": 1,
+    "timeoutMs": 300,
+    "pollIntervalMs": 1000,
+    "registers": [
+      { "name": "bus_voltage", "function": 3, "address": 0, "count": 1, "type": "u16", "scale": 0.1, "unit": "V" },
+      { "name": "run_hours", "function": 3, "address": 1, "count": 2, "type": "u32", "scale": 1, "unit": "h" }
+    ]
+  }
 }

@@ -1,6 +1,7 @@
 #ifndef GATEWAYCONFIG_H
 #define GATEWAYCONFIG_H
 
+#include <QList>
 #include <QString>
 #include <QtGlobal>
 
@@ -66,6 +67,50 @@ struct GatewayConfig
         int maxDurationSec = 60;
         int triggerRecordSec = 5;
     } recording;
+
+    // Phase 2 · GPIO（sysfs GPIO，4.9 内核没有边沿中断 → 轮询；见 docs/stage0_probe.md §2）。
+    // pin 一律写 sysfs 全局编号：gpiochip1 = 32..63，chip1 在板上没被占用，触发输入优先在这里挑。
+    struct Gpio {
+        struct Input {
+            QString name;
+            int pin = -1;          // 0..511（i.MX6ULL sysfs 编号）
+            bool activeLow = false; // 低电平有效（按下/触发时为 0）
+            int debounceMs = 50;   // 消抖窗口：电平连续保持这么久才算稳定变化
+        };
+        struct Output {
+            QString name;
+            int pin = -1;
+            bool activeLow = false;
+            bool initial = false;  // 启动时先写这个逻辑值
+        };
+        bool enabled = false;
+        int pollIntervalMs = 100;  // 轮询周期（100ms 够用，不空转 CPU）
+        QList<Input> inputs;
+        QList<Output> outputs;
+    } gpio;
+
+    // Phase 2 · Modbus RTU 主站（/dev/ttymxc2，RS485 方向控制待照原理图确认，见 stage0_probe §3）。
+    struct Modbus {
+        struct Register {
+            QString name;
+            int function = 3;      // 1=读线圈 2=读离散输入 3=读保持寄存器 4=读输入寄存器
+            int address = 0;       // 0..65535（协议地址，从 0 起，不是 40001 那种写法）
+            int count = 1;         // 读多少个（寄存器 1..125；线圈/离散输入 1..2000）
+            QString type = "u16";  // u16 | s16 | u32 | s32（大端，高字在前；u32/s32 需要 count>=2）
+            double scale = 1.0;    // 工程量换算：value * scale（如 0.1 → 0.1V 分辨率）
+            QString unit;          // 单位，仅用于日志/事件展示
+        };
+        bool enabled = false;
+        QString device = "/dev/ttymxc2";
+        int baud = 9600;           // 1200..115200（常用档位白名单）
+        QString parity = "N";      // N | E | O
+        int dataBits = 8;          // 7 | 8
+        int stopBits = 1;          // 1 | 2
+        int unitId = 1;            // 1..247
+        int timeoutMs = 300;       // 单次请求超时
+        int pollIntervalMs = 1000; // 轮询周期
+        QList<Register> registers;
+    } modbus;
 };
 
 struct ConfigLoadResult {

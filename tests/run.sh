@@ -1,5 +1,6 @@
 #!/bin/sh
-# 宿主（x86-64）单测：配置加载/校验 + Logger + FrameStats/退避 + 设备探测纯逻辑 + /health 正文。
+# 宿主（x86-64）单测：配置加载/校验 + Logger + FrameStats/退避 + 设备探测纯逻辑 + /health 正文
+# + camera.fps 限帧 + Phase 2 GPIO 纯逻辑 + Modbus RTU 编解码。
 # 不交叉编译，直接用宿主 g++ + 宿主 QtCore。
 # 用法：./tests/run.sh      （可覆盖：CXX=g++ QT_INC=... QT_LIB=... ./tests/run.sh）
 set -e
@@ -36,3 +37,15 @@ LDLIBS="$QT_LIB -lpthread -ldl"
 # 5) /health 正文：ok/reasons 判定、边界值、时间字段、大数、JSON 转义
 "$CXX" $CXXFLAGS healthjson_test.cpp "$PROJ/app/net/healthjson.cpp" $LDLIBS -o healthjson_test
 ./healthjson_test
+
+# 6) camera.fps 限帧门控：间隔取整 / 首帧 / 边界 / reset / 30fps->15fps 节奏
+"$CXX" $CXXFLAGS framegate_test.cpp "$PROJ/app/camera/framegate.cpp" $LDLIBS -o framegate_test
+./framegate_test
+
+# 7) Phase 2 GPIO 纯逻辑：sysfs 路径 / value 解析 / active-low / 消抖+边沿
+"$CXX" $CXXFLAGS gpio_test.cpp "$PROJ/app/io/gpiologic.cpp" $LDLIBS -o gpio_test
+./gpio_test
+
+# 8) Phase 2 Modbus RTU 编解码：CRC16 / 读请求 / 应答与异常解析 / 寄存器解码
+"$CXX" $CXXFLAGS modbusrtu_test.cpp "$PROJ/app/io/modbusrtu.cpp" $LDLIBS -o modbusrtu_test
+./modbusrtu_test

@@ -225,7 +225,9 @@ adb shell 'top -b -n1 | head -12; free'
 - 板端 2.4 验收：已完成（§9.1）。
 - 2.5 `/health`：已完成并板端验收，见 `docs/phase1_health.md`（`MjpegServer::setHealthProvider` + 纯函数 `buildHealthJson` + 掉线清缓存帧 `clearLatestFrame`）。
 - `qInstallMessageHandler` 统一 Qt 自身告警到 `Logger`。
-- 24h 长跑基线、`FrameRing` 决策（当前 4 个 mmap buffer，丢帧只依赖 `m_framePending`）。
-- `camera.fps=15` 未限制 UVC 帧率（C270 实出 30fps），限帧留作后续。
-- Phase 2 前置摸底（NTP/网络、GPIO `echo 32 > /sys/class/gpio/export`）仍待补。
+- `FrameRing` 决策：已定（直播维持 4 个 mmap buffer + `m_framePending`，`camera.ring` 留给 `recorder` 预录，见 `docs/phase1_longrun.md` §5）。
+- `camera.fps=15` 限帧：已做应用层门控（`docs/phase1_fps.md`）。
+- Phase 2 前置摸底：NTP/网络已结论（`docs/stage0_probe.md` §6）；GPIO `echo 32 > /sys/class/gpio/export` 待板子恢复后验证；
+  GPIO/Modbus 配置 + 纯逻辑已落地（`docs/phase2_io.md`）。
+- 24h 长跑：未跑完（12-30 板子 adb 失联 + 先推进后续阶段），方案与口径保留在 `docs/phase1_longrun.md` §4。
 

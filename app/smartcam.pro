@@ -11,6 +11,9 @@ contains(CONFIG, headless) {
                camera/v4l2framesource.cpp \
                camera/v4l2devicepick.cpp \
                camera/framestats.cpp \
+               camera/framegate.cpp \
+               io/gpiologic.cpp \
+               io/modbusrtu.cpp \
                net/mjpegserver.cpp \
                net/healthjson.cpp \
                core/logger.cpp \
@@ -19,6 +22,9 @@ contains(CONFIG, headless) {
                camera/v4l2framesource.h \
                camera/v4l2devicepick.h \
                camera/framestats.h \
+               camera/framegate.h \
+               io/gpiologic.h \
+               io/modbusrtu.h \
                net/mjpegserver.h \
                net/healthjson.h \
                core/logger.h \
@@ -30,6 +36,9 @@ contains(CONFIG, headless) {
                camera/v4l2framesource.cpp \
                camera/v4l2devicepick.cpp \
                camera/framestats.cpp \
+               camera/framegate.cpp \
+               io/gpiologic.cpp \
+               io/modbusrtu.cpp \
                net/mjpegserver.cpp \
                net/healthjson.cpp \
                core/logger.cpp \
@@ -39,6 +48,9 @@ contains(CONFIG, headless) {
                camera/v4l2framesource.h \
                camera/v4l2devicepick.h \
                camera/framestats.h \
+               camera/framegate.h \
+               io/gpiologic.h \
+               io/modbusrtu.h \
                net/mjpegserver.h \
                net/healthjson.h \
                core/logger.h \

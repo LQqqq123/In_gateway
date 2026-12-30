@@ -45,9 +45,10 @@ QString fourcc(quint32 fmt)
 
 } // namespace
 
-V4l2Worker::V4l2Worker(const QString &dev, int width, int height, int statsIntervalMs)
+V4l2Worker::V4l2Worker(const QString &dev, int width, int height,
+                       int statsIntervalMs, int fps)
     : m_dev(dev), m_width(width), m_height(height),
-      m_statsIntervalMs(statsIntervalMs), m_meter(statsIntervalMs)
+      m_statsIntervalMs(statsIntervalMs), m_meter(statsIntervalMs), m_gate(fps)
 {
 }
 
@@ -296,13 +297,18 @@ QString V4l2Worker::captureLoop()
             } else {
                 const qint64 now = monotonicMs();
                 if (buf.bytesused > 0 && buf.index < m_bufCount) {
-                    const bool shouldEmit = !m_framePending || !m_framePending->exchange(true);
+                    // camera.fps 限帧：目标间隔内的帧不往上送（计入 drop），但驱动这边照样
+                    // DQBUF/QBUF 归还，`in` 仍按摄像头真实帧率计。
+                    // 注意：限帧被丢的帧不占 m_framePending，避免把"待消费"标志白占着。
+                    const bool gateOpen = m_gate.allow(now);
+                    const bool shouldEmit = gateOpen &&
+                                            (!m_framePending || !m_framePending->exchange(true));
                     if (shouldEmit) {
                         QByteArray frame(static_cast<const char *>(m_buffers[buf.index].start),
                                          static_cast<int>(buf.bytesused));
                         emit frameReady(frame);
                     }
-                    // 统计在 emit 之后记：emitted=false 就是"上层没消费完被丢掉"的那一帧
+                    // 统计在 emit 之后记：emitted=false 就是"限帧丢掉 或 上层没消费完被丢掉"的那一帧
                     m_meter.onFrame(now, buf.bytesused, shouldEmit);
                 }
 
@@ -339,6 +345,8 @@ void V4l2Worker::run()
             const qint64 now = monotonicMs();
             m_meter.setDevice(m_activeDev, m_activeWidth, m_activeHeight);
             m_meter.markStreaming(now);
+            // 重连/重新 STREAMON 后重新起算限帧门控：下一帧必出，不拿上一次连接的旧时刻比较
+            m_gate.reset();
 
             if (everOpened) {
                 const int okAttempt = (attempt > 0) ? attempt : 1;
@@ -383,9 +391,9 @@ void V4l2Worker::run()
 }
 
 V4l2FrameSource::V4l2FrameSource(const QString &dev, int width, int height,
-                                 int statsIntervalMs, QObject *parent)
+                                 int statsIntervalMs, int fps, QObject *parent)
     : FrameSource(parent), m_dev(dev), m_width(width), m_height(height),
-      m_statsIntervalMs(statsIntervalMs)
+      m_statsIntervalMs(statsIntervalMs), m_fps(fps)
 {
 }
 
@@ -405,7 +413,7 @@ bool V4l2FrameSource::start()
     Q_UNUSED(registered);
 
     m_framePending = false;
-    m_worker = new V4l2Worker(m_dev, m_width, m_height, m_statsIntervalMs);
+    m_worker = new V4l2Worker(m_dev, m_width, m_height, m_statsIntervalMs, m_fps);
     m_worker->setFramePending(&m_framePending);
     m_worker->moveToThread(&m_thread);
 
