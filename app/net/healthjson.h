@@ -2,6 +2,8 @@
 #define HEALTHJSON_H
 
 #include "camera/framestats.h"
+#include "io/gpiopoller.h"
+#include "io/modbusmaster.h"
 
 #include <QByteArray>
 #include <QString>
@@ -30,6 +32,12 @@ struct HealthInfo
     FrameStats camera;      // V4l2FrameSource::lastStats()（主线程快照）
     int httpClients = 0;    // 正在推流的客户端数
     int httpMaxClients = 0; // 并发上限
+    // Phase 2 · 运行时 I/O 快照（GpioPoller::lastStatus() / ModbusMaster::lastStatus()）。
+    // enabled=false 时线程不会起，status 保持默认（全 0/false），正文里也照实给出
+    bool gpioEnabled = false;
+    GpioStatus gpio;
+    bool modbusEnabled = false;
+    ModbusStatus modbus;
 };
 
 // 写成紧凑单行 JSON（无空格/换行，板上 curl | grep 好使）。

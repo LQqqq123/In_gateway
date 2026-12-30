@@ -50,6 +50,56 @@ QByteArray buildHealthJson(const HealthInfo &info)
     http.insert("clients", info.httpClients);
     http.insert("maxClients", info.httpMaxClients);
 
+    // Phase 2 · 运行时 I/O：GPIO / Modbus 只是"现在什么样"的快照，不进 ok/reasons
+    // （它们是可选功能；没启用时 enabled=false，正文里照样有这两个对象，字段恒定好 grep）
+    auto pinJson = [](const GpioPinState &p) {
+        QJsonObject o;
+        o.insert("name", p.name);
+        o.insert("pin", p.pin);
+        o.insert("activeLow", p.activeLow);
+        o.insert("level", p.level);
+        o.insert("ok", p.ok);
+        o.insert("error", p.error);
+        return o;
+    };
+    QJsonArray gpioInputs;
+    for (int i = 0; i < info.gpio.inputs.size(); ++i)
+        gpioInputs.append(pinJson(info.gpio.inputs.at(i)));
+    QJsonArray gpioOutputs;
+    for (int i = 0; i < info.gpio.outputs.size(); ++i)
+        gpioOutputs.append(pinJson(info.gpio.outputs.at(i)));
+    QJsonObject gpio;
+    gpio.insert("enabled", info.gpioEnabled);
+    gpio.insert("running", info.gpio.running);
+    gpio.insert("prepared", info.gpio.prepared);
+    gpio.insert("polls", static_cast<double>(info.gpio.pollCount));
+    gpio.insert("events", static_cast<double>(info.gpio.events));
+    gpio.insert("lastError", info.gpio.lastError);
+    gpio.insert("inputs", gpioInputs);
+    gpio.insert("outputs", gpioOutputs);
+
+    QJsonArray modbusValues;
+    for (int i = 0; i < info.modbus.values.size(); ++i) {
+        const ModbusValue &v = info.modbus.values.at(i);
+        QJsonObject o;
+        o.insert("name", v.name);
+        o.insert("unit", v.unit);
+        // 工程量保留 6 位小数：scale=0.1 之类会算出 23.500000000000004 这种长尾，
+        // 给现场 curl 看的正文没必要暴露浮点噪声
+        o.insert("value", static_cast<double>(qRound(v.value * 1000000.0)) / 1000000.0);
+        o.insert("ok", v.ok);
+        o.insert("error", v.error);
+        modbusValues.append(o);
+    }
+    QJsonObject modbus;
+    modbus.insert("enabled", info.modbusEnabled);
+    modbus.insert("running", info.modbus.running);
+    modbus.insert("connected", info.modbus.connected);
+    modbus.insert("polls", static_cast<double>(info.modbus.polls));
+    modbus.insert("consecutiveErrors", info.modbus.consecutiveErrors);
+    modbus.insert("lastError", info.modbus.lastError);
+    modbus.insert("values", modbusValues);
+
     QJsonObject root;
     root.insert("ok", reasons.isEmpty());
     root.insert("reasons", QJsonArray::fromStringList(reasons));
@@ -61,6 +111,9 @@ QByteArray buildHealthJson(const HealthInfo &info)
     root.insert("config", config);
     root.insert("camera", camera);
     root.insert("http", http);
+    root.insert("gpio", gpio);
+    root.insert("modbus", modbus);
 
     return QJsonDocument(root).toJson(QJsonDocument::Compact);
 }
+

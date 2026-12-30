@@ -5,6 +5,8 @@
 #include "ui/mainwindow.h"
 #endif
 #include "camera/v4l2framesource.h"
+#include "io/gpiopoller.h"
+#include "io/modbusmaster.h"
 #include "net/mjpegserver.h"
 #include "net/healthjson.h"
 #include "core/logger.h"
@@ -14,11 +16,26 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QHostAddress>
+#include <QSocketNotifier>
 
+#include <csignal>
 #include <cstdio>
 #include <unistd.h>
 
 namespace {
+
+// 信号处理函数只能调 async-signal-safe 的接口：write 一个字节到 self-pipe，
+// 主线程的 QSocketNotifier 再醒来 quit()（见 main() 末尾）
+int g_sigWriteFd = -1;
+
+void onTermSignal(int signo)
+{
+    const char c = static_cast<char>(signo);
+    if (g_sigWriteFd >= 0) {
+        const ssize_t n = ::write(g_sigWriteFd, &c, 1);
+        (void)n;
+    }
+}
 
 void printUsage()
 {
@@ -200,10 +217,15 @@ int main(int argc, char *argv[])
                             config.camera.statsIntervalSec * 1000, config.camera.fps);
     MjpegServer server;
 
+    // Phase 2 · 运行时 I/O（GPIO / Modbus；配置里 enabled=true 才起线程，见 docs/phase2_io.md §6）
+    GpioPoller gpioPoller(config.gpio);
+    ModbusMaster modbusMaster(config.modbus);
+
     // ---- /health 的数据来源：只做只读快照 ----
     // /health 在事件循环里（主线程）处理，source.lastStats() 也由主线程槽更新，
     // 所以这里直接读取即可，不需要加锁；每次请求构造一次 ~1KB JSON，不占每帧路径开销。
-    server.setHealthProvider([&source, &server, &config, configPath, configError, bootMs]() {
+    server.setHealthProvider([&source, &server, &config, configPath, configError, bootMs,
+                              &gpioPoller, &modbusMaster]() {
         HealthInfo h;
         h.gatewayId = config.gateway.id;
         h.configPath = configPath;
@@ -215,6 +237,11 @@ int main(int argc, char *argv[])
         h.camera = source.lastStats();
         h.httpClients = server.streamingClients();
         h.httpMaxClients = server.maxClients();
+        // Phase 2 · I/O 快照（线程安全；没启用的功能 enabled=false、status 全默认）
+        h.gpioEnabled = config.gpio.enabled;
+        h.gpio = gpioPoller.lastStatus();
+        h.modbusEnabled = config.modbus.enabled;
+        h.modbus = modbusMaster.lastStatus();
         return h;
     });
 
@@ -289,7 +316,44 @@ int main(int argc, char *argv[])
         win->showFullScreen();
 #endif
 
+    // gpio / modbus 的生效配置已在启动摘要（summarizeConfig）里各打过一行；
+    // 这里只在"配了东西但开关没开"时补一句，免得现场以为已经在轮询
+    if (config.gpio.enabled) {
+        gpioPoller.start();
+    } else if (!config.gpio.inputs.isEmpty() || !config.gpio.outputs.isEmpty()) {
+        LOGI("main", "gpio: 配了 pin 但 gpio.enabled=false，不启动轮询");
+    }
+    if (config.modbus.enabled) {
+        modbusMaster.start();
+    } else if (!config.modbus.registers.isEmpty()) {
+        LOGI("main", "modbus: 配了寄存器但 modbus.enabled=false，不启动轮询");
+    }
+
     source.start();
+
+    // ---- SIGTERM/SIGINT 优雅退出 ----
+    // 板上没有 pkill，停进程都是 `kill $(pidof smartcam-headless)`（SIGTERM）。默认动作会立刻杀进程，
+    // 局部对象的析构跑不到 → GPIO 本进程 export 的 pin 不会 unexport、串口也不 close。
+    // 这里用 self-pipe + QSocketNotifier 把信号搬回主线程再 quit()：信号处理函数里只 write 一个字节
+    // （async-signal-safe），事件循环退出后局部对象正常析构（GpioPoller::stop() 会 unexport）。
+    static int sigPipe[2] = {-1, -1};
+    if (::pipe(sigPipe) == 0) {
+        g_sigWriteFd = sigPipe[1];
+        auto *sigNotifier = new QSocketNotifier(sigPipe[0], QSocketNotifier::Read, app.data());
+        QObject::connect(sigNotifier, &QSocketNotifier::activated, app.data(),
+                         [sigNotifier](int) {
+                             char b = 0;
+                             const ssize_t n = ::read(sigPipe[0], &b, 1);
+                             Q_UNUSED(n);
+                             sigNotifier->setEnabled(false);  // 只处理第一次，后面的信号不再进事件循环
+                             LOGI("main", "收到终止信号，正在停止线程并释放资源（GPIO unexport / 串口 close）");
+                             QCoreApplication::quit();
+                         });
+        std::signal(SIGTERM, onTermSignal);
+        std::signal(SIGINT, onTermSignal);
+    } else {
+        LOGW("main", "建信号 pipe 失败：kill 时不会优雅退出（GPIO pin 可能留在 /sys/class/gpio）");
+    }
 
     return app->exec();
 }

@@ -16,12 +16,14 @@ In_gateway/
 │   │   ├── v4l2devicepick.{h,cpp}   # 候选节点顺序 + QUERYCAP 能力判定（纯函数，可单测）
 │   │   ├── framestats.{h,cpp}       # FrameStats/Meter、退避表、统计行格式（纯逻辑，可单测）
 │   │   └── framegate.{h,cpp}        # camera.fps 应用层限帧门控（纯逻辑，可单测）
-│   ├── io/                  # Phase 2 现场 I/O（配置+纯逻辑已落地，I/O 线程待做）
+│   ├── io/                  # Phase 2 现场 I/O（纯逻辑 + 运行时线程）
 │   │   ├── gpiologic.{h,cpp}        # sysfs 路径 / value 解析 / active-low / 消抖+边沿（纯逻辑）
-│   │   └── modbusrtu.{h,cpp}        # Modbus RTU CRC16 / 读请求 / 响应解析 / 寄存器解码（纯逻辑）
+│   │   ├── gpiopoller.{h,cpp}       # GPIO 运行时：sysfs 轮询 + 消抖（GpioBackend/SysfsGpioBackend/GpioWorker/GpioPoller）
+│   │   ├── modbusrtu.{h,cpp}        # Modbus RTU CRC16 / 读请求 / 响应解析 / 寄存器解码（纯逻辑）
+│   │   └── modbusmaster.{h,cpp}     # Modbus RTU 主站：termios 串口 + 轮询（Transport/Worker/ModbusMaster）
 │   ├── net/                 # 网络服务模块
 │   │   ├── mjpegserver.{h,cpp}      # HTTP：/stream、/snapshot、/health（HealthProvider 注入）
-│   │   └── healthjson.{h,cpp}       # HealthInfo + buildHealthJson()（纯逻辑，可单测）
+│   │   └── healthjson.{h,cpp}       # HealthInfo + buildHealthJson()（含 gpio/modbus 快照，纯逻辑，可单测）
 │   ├── core/                # 基础设施（配置、日志）
 │   │   ├── logger.{h,cpp}           # 日志：等级过滤 / UTC 毫秒 / 模块 / 文件轮转
 │   │   └── gatewayconfig.{h,cpp}    # JSON 配置加载、校验、摘要
@@ -31,6 +33,7 @@ In_gateway/
 │   └── build/  build_headless/  # 构建产物（gitignore）
 ├── tests/                   # 宿主（x86-64）单测，直接 g++ + 宿主 QtCore，不交叉
 │   ├── run.sh               #   全跑：config / logger / framestats / v4l2devicepick / healthjson / framegate / gpio / modbusrtu
+│   │                        #        + gpiopoller / modbusmaster（需要 moc；找不到时 MOC=/path/to/moc ./tests/run.sh）
 │   └── *_test.cpp
 ├── docs/                    # 阶段文档（见下）
 ├── scripts/gen_compile_commands.py  # 生成 compile_commands.json（clangd 用）
@@ -57,8 +60,10 @@ headless 变体不链接 `libQt5Widgets`，无 DISPLAY/无屏幕的现场用它�
 
 ```sh
 ./tests/run.sh
-# ALL PASSED (137) config / (45) logger / (62) framestats / (28) v4l2devicepick / (74) healthjson
-#            (45) framegate / (63) gpio / (73) modbusrtu
+# ALL PASSED (137) config / (45) logger / (62) framestats / (28) v4l2devicepick / (90) healthjson
+#            (45) framegate / (63) gpio / (73) modbusrtu / (86) gpiopoller / (102) modbusmaster
+# 共 10 组 / 731 条。gpiopoller / modbusmaster 带 Q_OBJECT，run.sh 先用 moc 生成 moc_*.cpp；
+# moc 不在 PATH 里时：MOC=/home/book/100ask_imx6ull-sdk/Buildroot_2020.02.x/output/host/bin/moc ./tests/run.sh
 ```
 
 ## 板端部署（adb，绝对路径）
@@ -90,7 +95,7 @@ adb shell 'curl -s http://127.0.0.1:8080/health; echo'                          
 | `docs/phase1_health.md` | Phase 1 · 2.5 `/health`（路由/JSON 字段/降级判定/接线/单测/验收步骤） |
 | `docs/phase1_longrun.md` | Phase 1 · 资源基线：3 分钟基线实测 + 24h 长跑方案/采样脚本/分析口径 + `FrameRing` 决策 |
 | `docs/phase1_fps.md` | Phase 1 收尾 · `camera.fps` 应用层限帧（方案对比/门控语义/观测口径/单测/板端验收） |
-| `docs/phase2_io.md` | Phase 2 · GPIO/Modbus 地基（配置结构/校验/纯逻辑模块/单测/接线与验收计划） |
+| `docs/phase2_io.md` | Phase 2 · GPIO/Modbus（配置结构/校验/纯逻辑模块/**运行时线程 GpioPoller + ModbusMaster**/`/health` 字段/单测/板端验收计划） |
 
 ## 当前进度
 
@@ -109,7 +114,15 @@ adb shell 'curl -s http://127.0.0.1:8080/health; echo'                          
   **Phase 2 地基**：`gatewayconfig` 加 `gpio`/`modbus` 段（校验+摘要+示例，config 单测 91→137）、
   `app/io/gpiologic`（sysfs/active-low/消抖，单测 63）、`app/io/modbusrtu`（CRC16/读请求/应答与异常/解码，单测 73）；
   GPIO 32/33 sysfs 实测通过（`docs/phase2_io.md` §5）；回收了 24h 长跑的部分数据（66 点 / 65.8 分钟，全 ok、30.00fps、0 丢帧 0 重连）。
-- 进行中/受阻：24h 长跑未跑完（板子掉电中断，仅回收 65.8 分钟）；RS485 方向控制待照原理图确认；`ModbusMaster` 传输层（QSerialPort/termios）待定。
-- 待办：Phase 2 I/O 线程 `GpioPoller`（sysfs 轮询，100ms + 消抖）/ `ModbusMaster`（`/dev/ttymxc2`）/
-  `recorder`（`camera.ring` 触发前 5s 预录）/ `EventStore`（`docs/phase2_io.md` §6）；`/health` 加 gpio/modbus 字段。
+- 已完成（12-30）：Phase 2 运行时 I/O：`app/io/gpiopoller.{h,cpp}`（sysfs 轮询 + 消抖，`GpioBackend/SysfsGpioBackend/GpioWorker/GpioPoller`，
+  单测 86）、`app/io/modbusmaster.{h,cpp}`（termios 串口 + Modbus RTU 轮询，`ModbusTransport/TermiosSerialTransport/ModbusMasterWorker/ModbusMaster`，
+  单测 102）；两者按 `config.gpio.enabled` / `config.modbus.enabled` 在 `main.cpp` 里起线程；
+  `/health` 增加 `gpio` / `modbus` 两个快照对象（不进 `ok`/`reasons`，healthjson 单测 74→90）；合计 **10 组 / 731 条**宿主单测全过，
+  headless/GUI 两个分支交叉编译零告警（`docs/phase2_io.md` §6）。
+- 已完成（12-30，板端）：**`GpioPoller` 运行时已过板端验收**（`docs/phase2_io.md` §7.1）：`gpio32`(in)/`gpio33`(out) export +
+  `activeLow` 初值 `value=1`、`/health` 的 `gpio` 对象、模拟触发 `events=0→1→2` 且只在翻转时打日志、`kill`（SIGTERM）后
+  `/sys/class/gpio` 复原（顺带给 `main.cpp` 加了 self-pipe + `QSocketNotifier` 的 SIGTERM/SIGINT 优雅退出，之前 `kill` 直接杀进程析构跑不到）。
+- 进行中/受阻：24h 长跑未跑完（板子掉电中断，仅回收 65.8 分钟）；RS485 方向控制待照原理图确认（`TermiosSerialTransport` 里加）。
+- 待办：`ModbusMaster` 板端验收（`docs/phase2_io.md` §7.2，要 PC 侧从站模拟器）；
+  `recorder`（`camera.ring` 触发前 5s 预录）/ `EventStore`（事件 JSONL，把 `inputChanged`/`valuesUpdated` 接进去）。
 

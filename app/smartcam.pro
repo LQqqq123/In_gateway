@@ -14,6 +14,8 @@ contains(CONFIG, headless) {
                camera/framegate.cpp \
                io/gpiologic.cpp \
                io/modbusrtu.cpp \
+               io/gpiopoller.cpp \
+               io/modbusmaster.cpp \
                net/mjpegserver.cpp \
                net/healthjson.cpp \
                core/logger.cpp \
@@ -25,6 +27,8 @@ contains(CONFIG, headless) {
                camera/framegate.h \
                io/gpiologic.h \
                io/modbusrtu.h \
+               io/gpiopoller.h \
+               io/modbusmaster.h \
                net/mjpegserver.h \
                net/healthjson.h \
                core/logger.h \
@@ -39,6 +43,8 @@ contains(CONFIG, headless) {
                camera/framegate.cpp \
                io/gpiologic.cpp \
                io/modbusrtu.cpp \
+               io/gpiopoller.cpp \
+               io/modbusmaster.cpp \
                net/mjpegserver.cpp \
                net/healthjson.cpp \
                core/logger.cpp \
@@ -51,6 +57,8 @@ contains(CONFIG, headless) {
                camera/framegate.h \
                io/gpiologic.h \
                io/modbusrtu.h \
+               io/gpiopoller.h \
+               io/modbusmaster.h \
                net/mjpegserver.h \
                net/healthjson.h \
                core/logger.h \

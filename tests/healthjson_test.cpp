@@ -288,6 +288,93 @@ int main()
         check(reasonsOf(p.o) == QStringList({"camera-unknown"}), "默认 reasons=[camera-unknown]");
     }
 
+    // 12. Phase 2 · 运行时 I/O 快照：gpio / modbus 对象（只看现状，不进 ok/reasons）
+    {
+        HealthInfo h = healthyInfo();
+        h.gpioEnabled = true;
+        h.gpio.running = true;
+        h.gpio.prepared = true;
+        h.gpio.pollCount = 1234;
+        h.gpio.events = 2;
+        GpioPinState in;
+        in.name = QStringLiteral("door");
+        in.pin = 32;
+        in.activeLow = true;
+        in.level = true;
+        in.ok = true;
+        h.gpio.inputs << in;
+        GpioPinState out;
+        out.name = QStringLiteral("relay");
+        out.pin = 33;
+        out.ok = false;
+        out.error = QStringLiteral("EIO");
+        h.gpio.outputs << out;
+
+        h.modbusEnabled = true;
+        h.modbus.running = true;
+        h.modbus.connected = false;
+        h.modbus.polls = 7;
+        h.modbus.consecutiveErrors = 3;
+        h.modbus.lastError = QStringLiteral("current: 响应超时（无数据）");
+        ModbusValue mv;
+        mv.name = QStringLiteral("bus_v");
+        mv.unit = QStringLiteral("V");
+        mv.value = 23.500000000000004;   // 0.1*235 的浮点长尾
+        mv.ok = true;
+        h.modbus.values << mv;
+        ModbusValue bad;
+        bad.name = QStringLiteral("current");
+        bad.unit = QStringLiteral("A");
+        bad.ok = false;
+        bad.error = QStringLiteral("响应超时（无数据）");
+        h.modbus.values << bad;
+
+        const Parsed p = parse(buildHealthJson(h));
+        check(p.ok, "带 gpio/modbus 的正文仍是合法 JSON");
+        const QJsonObject g = p.o.value("gpio").toObject();
+        check(g.value("enabled").toBool() && g.value("running").toBool() && g.value("prepared").toBool(),
+              "gpio 布尔字段");
+        check(g.value("polls").toDouble() == 1234.0 && g.value("events").toDouble() == 2.0, "gpio 计数");
+        check(g.value("inputs").toArray().size() == 1 && g.value("outputs").toArray().size() == 1,
+              "gpio 输入/输出各一条");
+        const QJsonObject gin = g.value("inputs").toArray().at(0).toObject();
+        check(gin.value("name").toString() == "door" && gin.value("pin").toInt() == 32
+                  && gin.value("activeLow").toBool() && gin.value("level").toBool()
+                  && gin.value("ok").toBool(),
+              "gpio 输入字段");
+        const QJsonObject gout = g.value("outputs").toArray().at(0).toObject();
+        check(!gout.value("ok").toBool() && gout.value("error").toString() == "EIO",
+              "gpio 输出失败带原因");
+
+        const QJsonObject m = p.o.value("modbus").toObject();
+        check(m.value("enabled").toBool() && m.value("running").toBool()
+                  && !m.value("connected").toBool(),
+              "modbus 布尔字段");
+        check(m.value("polls").toDouble() == 7.0 && m.value("consecutiveErrors").toInt() == 3,
+              "modbus 计数");
+        check(m.value("lastError").toString().contains("超时"), "modbus lastError 透传");
+        const QJsonArray vals = m.value("values").toArray();
+        check(vals.size() == 2, "modbus 两个读数");
+        const QJsonObject v0 = vals.at(0).toObject();
+        check(v0.value("name").toString() == "bus_v" && v0.value("unit").toString() == "V"
+                  && v0.value("ok").toBool(),
+              "modbus 读数元数据");
+        check(nearly(v0.value("value").toDouble(), 23.5), "浮点长尾收敛到 23.5");
+        check(!vals.at(1).toObject().value("ok").toBool()
+                  && vals.at(1).toObject().value("error").toString().contains("超时"),
+              "失败读数带原因");
+
+        // 没配 I/O（默认）：两个对象照样在，字段恒定，不影响 ok
+        const Parsed d = parse(buildHealthJson(healthyInfo()));
+        const QJsonObject dg = d.o.value("gpio").toObject();
+        const QJsonObject dm = d.o.value("modbus").toObject();
+        check(!dg.value("enabled").toBool() && !dg.value("running").toBool()
+                  && dg.value("inputs").toArray().isEmpty(),
+              "默认 gpio enabled=false、空数组");
+        check(!dm.value("enabled").toBool() && dm.value("values").toArray().isEmpty(),
+              "默认 modbus enabled=false、空数组");
+        check(d.o.value("ok").toBool(), "gpio/modbus 状态不影响 ok");
+    }
 
     std::printf("%s (%d passed, %d failed)   # healthjson\n",
                 g_fail == 0 ? "ALL PASSED" : "FAILED", g_pass, g_fail);

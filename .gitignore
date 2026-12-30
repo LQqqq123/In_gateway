@@ -42,6 +42,8 @@ tests/healthjson_test
 tests/framegate_test
 tests/gpio_test
 tests/modbusrtu_test
+tests/gpiopoller_test
+tests/modbusmaster_test
 
 # Python 编译缓存
 *.pyc
