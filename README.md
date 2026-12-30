@@ -58,7 +58,7 @@ headless 变体不链接 `libQt5Widgets`，无 DISPLAY/无屏幕的现场用它�
 ```sh
 ./tests/run.sh
 # ALL PASSED (137) config / (45) logger / (62) framestats / (28) v4l2devicepick / (74) healthjson
-#            (36) framegate / (63) gpio / (73) modbusrtu
+#            (45) framegate / (63) gpio / (73) modbusrtu
 ```
 
 ## 板端部署（adb，绝对路径）
@@ -101,11 +101,15 @@ adb shell 'curl -s http://127.0.0.1:8080/health; echo'                          
 - 已完成（12-29 收尾）：Qt 自身告警接 Logger（`Logger::installQtMessageHandler()`，`[qt]` 模块，单测 38→45）、
   NTP 排查结论（板子没网 + RTC 无电池，`docs/stage0_probe.md` 第 6 节）、3 分钟基线（45 点全 ok，平均 30.00fps，0 丢帧）、
   24h 长跑启动（日志改 `/var/lib/smartcam/smartcam.log` 出 tmpfs，采样 `scripts/board_health_sampler.sh` 60s/点）。
-- 已完成（12-30，未上板，宿主单测 + 交叉编译通过）：`camera.fps` **应用层限帧**（`FrameRateGate`，`docs/phase1_fps.md`，
-  单测 `framegate` 36）；`FrameRing` 决策（保留给 `recorder` 预录，`docs/phase1_longrun.md` §5）；
+- 已完成（12-30）：`camera.fps` **应用层限帧**（`FrameRateGate`，`docs/phase1_fps.md`，单测 `framegate` 45），
+  **已过板端验收**：`fps=15.0`、`framesIn` 30/s、`framesOut` 15/s、`framesDropped` 15/s、`/snapshot` 200、
+  重连后 `reconnects=1` 仍 15fps、限帧 3 分钟基线 47 点平均 15.19fps（`framesDropped` 恰等于 `framesIn−framesOut`）；
+  上板时发现 C270 的 DQBUF 间隔是 32/32/36ms 抖动，第一版"距上次放行"门控只有 10fps，已改为理想时刻表门控；
+  `FrameRing` 决策（保留给 `recorder` 预录，`docs/phase1_longrun.md` §5）；
   **Phase 2 地基**：`gatewayconfig` 加 `gpio`/`modbus` 段（校验+摘要+示例，config 单测 91→137）、
-  `app/io/gpiologic`（sysfs/active-low/消抖，单测 63）、`app/io/modbusrtu`（CRC16/读请求/应答与异常/解码，单测 73）。
-- 进行中/受阻：24h 长跑未跑完（12-30 板子 adb 失联，少量采样留板上未回收）；限帧后的 3 分钟基线待板子恢复重跑。
-- 待办：板端验收 `camera.fps`（`docs/phase1_fps.md` §5）；Phase 2 I/O 线程 `GpioPoller`（sysfs 轮询）/
-  `ModbusMaster`（`/dev/ttymxc2`）/ `recorder`（`camera.ring` 触发前 5s 预录）/ `EventStore`（`docs/phase2_io.md` §6）。
+  `app/io/gpiologic`（sysfs/active-low/消抖，单测 63）、`app/io/modbusrtu`（CRC16/读请求/应答与异常/解码，单测 73）；
+  GPIO 32/33 sysfs 实测通过（`docs/phase2_io.md` §5）；回收了 24h 长跑的部分数据（66 点 / 65.8 分钟，全 ok、30.00fps、0 丢帧 0 重连）。
+- 进行中/受阻：24h 长跑未跑完（板子掉电中断，仅回收 65.8 分钟）；RS485 方向控制待照原理图确认；`ModbusMaster` 传输层（QSerialPort/termios）待定。
+- 待办：Phase 2 I/O 线程 `GpioPoller`（sysfs 轮询，100ms + 消抖）/ `ModbusMaster`（`/dev/ttymxc2`）/
+  `recorder`（`camera.ring` 触发前 5s 预录）/ `EventStore`（`docs/phase2_io.md` §6）；`/health` 加 gpio/modbus 字段。
 

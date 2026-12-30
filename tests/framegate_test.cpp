@@ -132,6 +132,113 @@ int main()
         check(g.allow(1066), "恢复正常时间轴后放行");
     }
 
+    // 11) 板上实测抖动：C270 的 DQBUF 间隔是 32/32/36ms 三帧一组（均值仍 30fps），
+    //     降到 15fps 时 180 帧（6s）应放行 91 帧（平均 15.1fps），最大放行间隔不超过 100ms。
+    //     （旧的"距上次放行 >= 66ms"门控在这里只有 10fps：0→100→200→…每 3 帧 1 帧）
+    {
+        FrameRateGate g(15);
+        const int d[3] = {32, 32, 36};
+        qint64 t = 0;
+        qint64 lastAllow = -1;
+        qint64 maxGap = 0;
+        int allowed = 0;
+        for (int i = 0; i < 180; ++i) {
+            if (i > 0)
+                t += d[(i - 1) % 3];
+            if (g.allow(t)) {
+                ++allowed;
+                if (lastAllow >= 0 && t - lastAllow > maxGap)
+                    maxGap = t - lastAllow;
+                lastAllow = t;
+            }
+        }
+        check(allowed == 91, QString("抖动源 30fps->15fps 放行 91/180（实际 %1）").arg(allowed));
+        check(maxGap <= 100, QString("抖动源限帧后最大放行间隔 <= 100ms（实际 %1）").arg(maxGap));
+        check(lastAllow == 5964, QString("抖动源最后一帧放行时刻 5964（实际 %1）").arg(lastAllow));
+    }
+
+    // 12) 同抖动模式下目标 == 源（30fps）：不能因为 32ms < 33ms 就把源丢成 20fps（应放行 178/180）
+    {
+        FrameRateGate g(30);
+        const int d[3] = {32, 32, 36};
+        qint64 t = 0;
+        int allowed = 0;
+        for (int i = 0; i < 180; ++i) {
+            if (i > 0)
+                t += d[(i - 1) % 3];
+            if (g.allow(t))
+                ++allowed;
+        }
+        check(allowed == 178, QString("抖动源 30fps->30fps 放行 178/180（实际 %1）").arg(allowed));
+    }
+
+    // 13) 同抖动模式下目标 60fps（高于源）：源只有 30fps，全部放行，不能凭空变多也不能丢
+    {
+        FrameRateGate g(60);
+        const int d[3] = {32, 32, 36};
+        qint64 t = 0;
+        int allowed = 0;
+        for (int i = 0; i < 180; ++i) {
+            if (i > 0)
+                t += d[(i - 1) % 3];
+            if (g.allow(t))
+                ++allowed;
+        }
+        check(allowed == 180, QString("抖动源 30fps->60fps 全放行 180/180（实际 %1）").arg(allowed));
+    }
+
+    // 14) 同抖动模式下目标 10fps（= 源的 1/3）：180 帧放 60 帧，间隔恒 100ms
+    {
+        FrameRateGate g(10);
+        const int d[3] = {32, 32, 36};
+        qint64 t = 0;
+        qint64 lastAllow = -1;
+        qint64 minGap = 1 << 30;
+        qint64 maxGap = 0;
+        int allowed = 0;
+        for (int i = 0; i < 180; ++i) {
+            if (i > 0)
+                t += d[(i - 1) % 3];
+            if (g.allow(t)) {
+                ++allowed;
+                if (lastAllow >= 0) {
+                    if (t - lastAllow < minGap)
+                        minGap = t - lastAllow;
+                    if (t - lastAllow > maxGap)
+                        maxGap = t - lastAllow;
+                }
+                lastAllow = t;
+            }
+        }
+        check(allowed == 60, QString("抖动源 30fps->10fps 放行 60/180（实际 %1）").arg(allowed));
+        check(minGap == 100 && maxGap == 100,
+              QString("30fps->10fps 放行间隔恒 100ms（实际 %1..%2）").arg(minGap).arg(maxGap));
+    }
+
+    // 15) 源比目标慢：33ms 源（30fps）+ 60fps 目标 → 全部放行
+    {
+        FrameRateGate g(60);
+        int allowed = 0;
+        for (int i = 0; i < 60; ++i) {
+            if (g.allow(i * 33))
+                ++allowed;
+        }
+        check(allowed == 60, QString("33ms 源 + 60fps 目标全放行（实际 %1）").arg(allowed));
+    }
+
+    // 16) 长期停顿（2s 无帧）后不补发连帧：0/66 放行 → 2s 后第一帧放行、下一帧（+33）拒绝、再下一帧（+66）放行
+    {
+        FrameRateGate g(15);
+        const qint64 ts[] = {0, 33, 66, 2000, 2033, 2066, 2100, 2133, 2166, 2199};
+        const int expect[] = {1, 0, 1, 1, 0, 1, 0, 1, 0, 1};
+        int bad = 0;
+        for (int i = 0; i < 10; ++i) {
+            if ((g.allow(ts[i]) ? 1 : 0) != expect[i])
+                ++bad;
+        }
+        check(bad == 0, QString("停顿后恢复不补发连帧（不符合的帧数 %1）").arg(bad));
+    }
+
     std::printf("%s (%d passed, %d failed)\n", g_fail == 0 ? "ALL PASSED" : "FAILED", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;
 }

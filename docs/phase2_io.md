@@ -4,13 +4,16 @@
 先在**配置层 + 纯逻辑层**落地并宿主单测覆盖完，等板子接好线只写 I/O 线程（`GpioPoller` / `ModbusMaster`）
 与 `EventStore`/`recorder` 接线，不再在字节序 / 消抖 / CRC 这些地方反复上板试错。
 
-硬件前提（`docs/stage0_probe.md` §2/§3）：
+硬件前提（`docs/stage0_probe.md` §2/§3；12-30 板端复核）：
 
 - GPIO：`gpiochip1` = sysfs **32..63**，板载 dump 里没有占用（chip0/2/3/4 都有 `cd_gpio*`/`spi_*` 被占）；
   sysfs GPIO 可用，但 **4.9 内核没有边沿中断**（`edge` 只有 `none`）→ 输入**只能轮询**（100ms 够用）；
-- 串口：`/dev/ttymxc2` 存在（`/dev/ttymxc0` 是控制台）；RS485 收发器方向控制（RTS 还是 GPIO）**待照原理图确认**；
-- 交叉 sysroot 里有 Qt 5.12.8 的 `QtSerialPort`（`libQt5SerialPort.so.5.12.8`），但当前 `.pro` 还没链接它；
-  运行时线程可以用 `QSerialPort`，也可以直接 termios（待写 `ModbusMaster` 时定）。
+  **12-30 实测**：`export 32 → in` 读 0；`export 33 → out` 写 1/0 回读一致；验完 unexport 复原，
+  `/sys/class/gpio/` 只剩别的驱动占用的 `gpio133`（§5 命令照此执行）；
+- 串口：`/dev/ttymxc2` 存在（`/dev/ttymxc0` 是控制台，`/dev/ttymxc5` 也在）；板上已有
+  **`libQt5SerialPort.so.5.12.8`**（运行库，与 sysroot 对得上）；RS485 收发器方向控制（RTS 还是 GPIO）**仍待照原理图确认**；
+- 当前 `.pro` 还没链接 `QtSerialPort`；运行时线程可以用 `QSerialPort`（`QT += serialport`），
+  也可以直接 termios（待写 `ModbusMaster` 时定，方向控制未确认前倾向 termios，`ioctl(TIOCSERGETLSR)`/RTS 都好控）。
 
 ## 1. 配置扩展（`app/core/gatewayconfig.{h,cpp}`）
 
@@ -106,20 +109,25 @@ RTU 靠帧间 ≥3.5 字符静默 + 长度判断）→ `modbusParseReadResponse`
   异常码文字表 / u16、s16、u32、s32 解码与 scale、index 越界；
 - `tests/config_test.cpp` 从 91 条扩到 **137 条**：gpio/modbus 默认值、正常解析、校验失败、摘要两行（摘要 7 行 → 9 行）。
 
-## 5. 板端验收（待接好线 / 板子恢复后）
+## 5. 板端验收（GPIO 已验，Modbus 待接线）
 
-GPIO（不接外设也能先验）：
+GPIO（不接外设也能先验）——**12-30 已执行通过**：
 
 ```sh
-adb shell 'echo 32 > /sys/class/gpio/export; echo in > /sys/class/gpio/gpio32/direction; cat /sys/class/gpio/gpio32/value'
-adb shell 'echo 33 > /sys/class/gpio/export; echo out > /sys/class/gpio/gpio33/direction; echo 1 > /sys/class/gpio/gpio33/value'
-adb shell 'cat /sys/class/gpio/gpio33/value; echo 0 > /sys/class/gpio/gpio33/value'
+adb shell 'cd /sys/class/gpio && echo 32 > export && echo in > gpio32/direction && cat gpio32/value'
+# → 0（pin32 输入可读，未被占用）
+adb shell 'cd /sys/class/gpio && echo 33 > export && echo out > gpio33/direction && echo 1 > gpio33/value && cat gpio33/value'
+# → 1；再 echo 0 > gpio33/value && cat gpio33/value → 0（输出可写可回读）
+adb shell 'cd /sys/class/gpio && echo 32 > unexport; echo 33 > unexport; ls'
+# → 只剩 export gpiochip* unexport gpio133（gpio133 是别的驱动占的）
 ```
 
-（先不 export 写 `value`，确认 pin 没被别的驱动占用；验完 `echo N > /sys/class/gpio/unexport`。输出线别直接带负载。）
+（输出线别直接带负载；验完必须 unexport。板上没有 pkill，采样/线程进程用 `kill $(pidof ...)`。）
 
 Modbus：`/dev/ttymxc2` 接 USB-RS485 转换器对 PC 上的从站模拟器（或反过来用板子当主站扫地址）；
-`GpioPoller` / `ModbusMaster` 落地后再按 `docs/phase1_health.md` 的方式写板端验收表。
+板上只有运行库 `libQt5SerialPort.so.5.12.8`、**没有 `mbpoll`/`modbus` 等工具**，从站模拟器要在 PC 侧准备；
+方向控制（RTS/GPIO）照原理图确认后再定 `ModbusMaster` 的实现。`GpioPoller` / `ModbusMaster` 落地后
+再按 `docs/phase1_health.md` 的方式写板端验收表。
 
 ## 6. 下一步（Phase 2 运行时）
 

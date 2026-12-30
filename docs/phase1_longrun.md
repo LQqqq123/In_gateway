@@ -45,14 +45,30 @@ CSV 列（一行一个采样点）：
 
 结论：3 分钟基线干净（无丢帧/无重连/无延迟堆积），可以把 24h 长跑挂上去。
 
+> 限帧（`camera.fps=15`）落地后的 3 分钟基线已重跑：`baseline_3min_fps15.csv` 47 点全 `ok=true`、
+> 平均 15.19fps、`framesIn`/`framesOut` = 1.98×、`framesDropped` 恰等于 `framesIn−framesOut`；数据与命令见
+> `docs/phase1_fps.md` §4.2 / §6。
+
 ## 4. 24h 长跑（本轮未跑完；方案与口径保留）
 
-状态（12-30）：长跑启动后**没有跑满 24h** —— 板子 adb 失联（`no devices/emulators found`），
-同时按要求先推进后续阶段（`camera.fps` 限帧 + Phase 2 GPIO/Modbus 地基），不再等长跑。
-已采到的少量 `health_samples.csv` 留在板上（`/var/lib/smartcam/`），未回收、未回填。
+状态（12-30）：长跑启动后**没有跑满 24h** —— 板上掉电/重启（恢复 adb 后 `uptime 0:01`、RTC 回到 1970、
+`/root/smartcam.out` 尾部是掉电留下的 NUL 字节），进程没有在跑。已采到的部分数据现已**回收**（见下），
+长跑本身仍未完成，是否重挂待定（限帧版本重挂时口径改为看 `framesOut`/`fps` 与 `framesIn` 的比例）。
+
+**部分数据（`health_samples.csv`，12-30 回收，已存 `/tmp/health_samples_partial.csv`，未入库）：**
+
+| 指标 | 值 |
+|---|---|
+| 有效采样点 | 66 个（60s/点；文件最后 1 行是掉电写坏的 NUL 字节行，已剔除） |
+| 时间跨度 | `/proc/uptime` 1242s → 5187s，**65.8 分钟**，中间无断档（无空字段行） |
+| `ok` / `state` | 66/66 `ok=true`、`state=streaming` |
+| fps | 平均 **30.00**（min 30.0 / max 30.1）；`framesIn=118469`、`framesOut=118469` |
+| 丢帧 / 重连 | `framesDropped=0`、`reconnects=0`、`attempt=0` |
+| `lastFrameAgeMs` | 平均 0.12（采样瞬间全 0） |
+
 **注意**：`camera.fps` 限帧已落地（`docs/phase1_fps.md`），限帧后 `framesDropped` 会随限帧增长（约 15/s），
-本节下面的「`framesDropped` 稳定为 0」只适用于**未限帧**版本；板子恢复后建议先按 `docs/phase1_fps.md` §5
-重跑 3 分钟基线，再决定是否重挂 24h（口径改为看 `framesOut`/`fps` 与 `framesIn` 的比例）。
+本节的「`framesDropped` 稳定为 0」只适用于**未限帧**版本；限帧版本的板端验收与 3 分钟基线已做完
+（`docs/phase1_fps.md` §4.2 / §6）。
 
 同一套命令，采样间隔换 60s：
 
@@ -86,10 +102,10 @@ awk -F, 'NR==2{p=$1;next} NR>2{d=$1-p; if(d>150) print p" -> "$1" gap="d; p=$1}'
 
 ### 结果（回填位置）
 
-> 本轮未回收 24h 数据（见本节开头的状态说明）。已有结论来自 3 分钟基线（§3）：
-> 45 点全 `ok=true`、avgfps 30.00、`framesDropped=0`、`reconnects=0`、`lastFrameAgeMs=0`、VSZ 63216KB。
-> 板子恢复后若重跑：按上面两条 awk 口径回填采样点数、`ok` 占比、`avgfps`/min/max、`framesDropped`/`reconnects`、
-> `lastFrameAgeMs`、`VSZ`/`free`/rootfs、日志大小与轮转、异常窗口及对应日志片段。
+> 本轮未跑满 24h（见本节开头的状态说明）：仅回收了 65.8 分钟的 66 个有效采样点（全 `ok=true`、avgfps 30.00、
+> `framesDropped=0`、`reconnects=0`、`lastFrameAgeMs` 平均 0.12）。完整 24h 数据待重挂后按上面两条 awk 口径回填：
+> 采样点数、`ok` 占比、`avgfps`/min/max、`framesDropped`/`reconnects`、`lastFrameAgeMs`、`VSZ`/`free`/rootfs、
+> 日志大小与轮转、异常窗口及对应日志片段。
 
 ## 5. 与后续项的衔接
 
